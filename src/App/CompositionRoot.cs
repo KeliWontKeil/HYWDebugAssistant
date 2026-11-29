@@ -31,8 +31,12 @@ namespace HYWDebugAssistant.App;
 internal static class CompositionRoot
 {
     /// <summary>装配全部构成并返回外壳视图模型与服务提供者。</summary>
+    /// <param name="progress">
+    /// **启动里程碑回调**（可选）：在每个较重步骤**开始之前**报一次，供启动窗推进百分比。
+    /// 装配本身不依赖它——没有启动窗（测试、无头宿主）时传 <see langword="null"/> 即可。
+    /// </param>
     /// <returns>外壳视图模型 + 服务提供者（随应用退出释放）。</returns>
-    internal static (ShellViewModel Shell, ServiceProvider Provider) Build()
+    internal static (ShellViewModel Shell, ServiceProvider Provider) Build(Action<StartupStage>? progress = null)
     {
         var services = new ServiceCollection();
 
@@ -116,6 +120,8 @@ internal static class CompositionRoot
                 "图标表加载问题：" + message));
         };
 
+        progress?.Invoke(StartupStage.Settings);
+
         var settings = provider.GetRequiredService<SettingsService>();
         _ = settings.Load();   // 损坏 → 默认值 + Issue，**不阻断启动**
 
@@ -127,11 +133,14 @@ internal static class CompositionRoot
         runtime.BuiltInModuleDirectory = StoragePaths.ModulesRoot;
         runtime.ExternalModuleDirectory = StoragePaths.ExternalModulesRoot;
 
+        progress?.Invoke(StartupStage.Modules);
+
         var roots = runtime.ResolveScanRoots();
         var installed = runtime.ScanModuleSources(roots);
         var failed = runtime.GetModuleSources().Sum(s => s.FailedPackages);
 
         // 工作区快照：模块包先扫描（定义齐全），再恢复现场；不存在/损坏都不阻断启动。
+        progress?.Invoke(StartupStage.Workspace);
         _ = runtime.LoadWorkspaceIfAny();
 
         runtime.Runtime.Issues.Report("app:startup", new IssueReport(

@@ -10,6 +10,19 @@ internal sealed class Program
     /// <summary>隐藏开关：只写出默认设置文件后退出（**不初始化 Avalonia / 不建窗口**）。</summary>
     internal const string EmitDefaultSettingsSwitch = "--emit-default-settings";
 
+    /// <summary>隐藏开关：把启动各阶段耗时逐段写到 stderr（排障用，不影响启动行为）。</summary>
+    internal const string StartupTimingSwitch = "--startup-timing";
+
+    /// <summary>
+    /// **本次进程的启动打点**（由 <see cref="Main"/> 在 Avalonia 初始化之前决定是否启用）。
+    /// </summary>
+    /// <remarks>
+    /// 静态只读：App 与组合根只读它，开关本身在进程入口解析一次。
+    /// 未命中开关时对象仍存在，但 <see cref="StartupTiming.Verbose"/> 为假 —— 打点本身几乎零成本，
+    /// 因此不需要在调用点到处判空。
+    /// </remarks>
+    internal static StartupTiming StartupTiming { get; } = new();
+
     // 初始化代码。在 AppMain 调用之前，不要使用任何 Avalonia/第三方 API
     // 或依赖 SynchronizationContext 的代码：此时框架尚未初始化。
     [STAThread]
@@ -19,6 +32,12 @@ internal sealed class Program
         if (TryEmitDefaultSettings(args, out var exitCode))
         {
             return exitCode;
+        }
+
+        // 启动打点同样必须在之前决定：这样"框架初始化"那段（首个窗口之前）也在计时范围内。
+        if (HasSwitch(args, StartupTimingSwitch))
+        {
+            StartupTiming.EnableVerbose();
         }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -72,6 +91,13 @@ internal sealed class Program
 
         return true;
     }
+
+    /// <summary>命令行里是否出现某个无参数的开关（不区分大小写；<c>null</c> ⇒ <see langword="false"/>）。</summary>
+    /// <param name="args">命令行参数（可为 null）。</param>
+    /// <param name="name">开关名（含前导 `--`）。</param>
+    internal static bool HasSwitch(string[]? args, string name) =>
+        args is not null
+        && Array.Exists(args, arg => string.Equals(arg, name, StringComparison.OrdinalIgnoreCase));
 
     // Avalonia 配置（请勿删除；可视化设计器也会使用）。
     public static AppBuilder BuildAvaloniaApp()

@@ -58,7 +58,8 @@
 ```
 
 输出在 `artifacts\snapshots\`：`overlay\`（叠加层三窗 + 契约冲突红边 `conflict-*.png` + 建网预览粗边 `dock-highlight.png`）、
-`color-picker*.png`、`modules\<模块>.png`（每个页签各一张；含窗口外框与端口占位标记）。
+`color-picker*.png`、`modules\<模块>.png`（每个页签各一张；含窗口外框与端口占位标记）、
+`startup\startup-window-*.png`（启动画面：起始、中途、完成三张）。
 打开看，判断“能不能看、挤不挤、字有没有被裁、外框与端口位置对不对”——**这里没有自动化判据**。
 
 ## 预算与准入

@@ -4,8 +4,8 @@
   <PropertyGroup>
     <HywVersionMajor>0</HywVersionMajor>
     <HywVersionMinor>2</HywVersionMinor>
-    <HywVersionPatch>1</HywVersionPatch>
-    <HywVersionRound>3</HywVersionRound>
+    <HywVersionPatch>2</HywVersionPatch>
+    <HywVersionRound>0</HywVersionRound>
   </PropertyGroup>
 
 </Project>

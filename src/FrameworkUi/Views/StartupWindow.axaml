@@ -1,0 +1,86 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:HYWDebugAssistant.FrameworkUi.ViewModels"
+        xmlns:loc="using:HYWDebugAssistant.Sdk.Ui.Controls"
+        x:Class="HYWDebugAssistant.FrameworkUi.Views.StartupWindow"
+        x:DataType="vm:StartupWindowViewModel"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        d:DesignWidth="480" d:DesignHeight="270"
+        Title="{loc:Tr shell.window.title}"
+        Width="480" Height="270"
+        MinWidth="480" MinHeight="270"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowDecorations="None"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgChrome}"
+        FontSize="12">
+
+    <!--
+      启动窗：整块窗口是一张图，最底部一根细进度条。
+
+      **为什么无边框 + 整块配图**：启动期用户只需要"它起来了"这一个判断，标题栏、按钮与说明文字
+      都会把注意力从进度上引开；尺寸固定（不做 SizeToContent），配图按居中裁切铺满，
+      换成任何比例的美术图都只裁边、不留黑边。
+
+      **配图是可选资源**：`Assets/startup-artwork.png` 存在就显示，不存在走占位版式
+      （单色底 + 中央 logo 位）。美术定稿是纯资源替换，不需要改这里的结构。
+    -->
+    <Grid RowDefinitions="*,Auto,Auto">
+
+        <Panel Grid.Row="0">
+            <!-- 配图用画刷而不是 Image.Source：裁切方式（UniformToFill + 居中）由画刷统一给，
+                 与壁纸、模块预览图是同一套口径；换主题/换图不需要在这里重算拉伸。 -->
+            <Border Name="Artwork"
+                    Background="{Binding ArtworkBrush}"
+                    IsVisible="{Binding HasArtwork}" />
+
+            <!--
+              占位版式（配图未定稿时）：中央一个方形 logo 位，不写任何说明文字。
+              它是**空位**而不是提示，所以不出现"图片待补"之类的句子。
+            -->
+            <Border Name="ArtworkPlaceholder"
+                    IsVisible="{Binding !HasArtwork}"
+                    Background="{DynamicResource BgChrome}">
+                <Border Width="96" Height="96"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        CornerRadius="16"
+                        Background="{DynamicResource SurfaceControlBrush}"
+                        BorderBrush="{DynamicResource BorderDefault}"
+                        BorderThickness="1" />
+            </Border>
+        </Panel>
+
+        <!--
+          底部条：**两行**——百分比在上一行左端，进度轨道独占最底一行。
+
+          指示条宽度由 code-behind 按"轨道实际宽度 × 百分比"写入：不用 `ProgressBar` 是因为它依赖
+          Fluent 模板认我们的前景/背景属性，而模板换色是**静默**的；自绘两段 border 换主题时只跟 token 走，
+          画错一眼就能看见。
+        -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource BgChrome}"
+                Opacity="0.85"
+                Padding="2,0,0,0">
+            <TextBlock Text="{Binding PercentText}"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextSecondary}" />
+        </Border>
+
+        <Border Grid.Row="2"
+                Background="{DynamicResource BgChrome}"
+                Opacity="0.85"
+                Padding="0,2,0,0">
+            <Border Name="ProgressTrack"
+                    Height="3"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource BorderDefault}">
+                <Border Name="ProgressFill"
+                        Width="0"
+                        HorizontalAlignment="Left"
+                        Background="{DynamicResource AccentPrimary}" />
+            </Border>
+        </Border>
+    </Grid>
+</Window>
