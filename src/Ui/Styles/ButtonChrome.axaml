@@ -133,6 +133,71 @@
         </ControlTemplate>
       </Setter>
     </ControlTheme>
+
+    <!--
+      **行内小动作按钮的壳**（模块视图里贴在一行末尾的图标按钮：隐藏 / 适应 / 删除…）。
+
+      为什么要自带一份主题而不是沿用 Fluent 的 `ToggleButton`：实测选中态的底色是 Fluent 的
+      强调色，而不是我们写在控件属性上的那一支 —— Fluent 把 `:checked` / `:pointerover`
+      的颜色打在模板部件 `ContentPresenter#PART_ContentPresenter` 上，且在控制主题之后处理，
+      所以"只改控件属性"永远赢不了它（同本文件头部第 1、3 条事实）。
+      ⇒ 这里换成一个只画一层 `Border#Chrome` 的模板，部件保持透明：
+      面、边、墨**只由控件自身的属性决定**，同一套五态对 Button 与 ToggleButton 通用。
+
+      颜色不在这里写：常态 / 指向 / 按下 / 选中 / 删除红都在文件末尾的
+      `.module-row-action` 类样式里，只引用色板 token。
+    -->
+    <ControlTheme x:Key="ModuleRowActionButtonTheme" TargetType="Button">
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border
+            Name="Chrome"
+            Background="{TemplateBinding Background}"
+            BorderBrush="{TemplateBinding BorderBrush}"
+            BorderThickness="{TemplateBinding BorderThickness}"
+            CornerRadius="{TemplateBinding CornerRadius}">
+            <ContentPresenter
+              Name="PART_ContentPresenter"
+              Background="Transparent"
+              Content="{TemplateBinding Content}"
+              ContentTemplate="{TemplateBinding ContentTemplate}"
+              Foreground="{TemplateBinding Foreground}"
+              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="ModuleRowActionToggleTheme" TargetType="ToggleButton">
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border
+            Name="Chrome"
+            Background="{TemplateBinding Background}"
+            BorderBrush="{TemplateBinding BorderBrush}"
+            BorderThickness="{TemplateBinding BorderThickness}"
+            CornerRadius="{TemplateBinding CornerRadius}">
+            <ContentPresenter
+              Name="PART_ContentPresenter"
+              Background="Transparent"
+              Content="{TemplateBinding Content}"
+              ContentTemplate="{TemplateBinding ContentTemplate}"
+              Foreground="{TemplateBinding Foreground}"
+              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
   </Styles.Resources>
 
   <!--
@@ -392,5 +457,83 @@
   <Style Selector="ui|ModuleButton.panel-anchor">
     <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
     <Setter Property="Background" Value="{DynamicResource OverlaySelection}" />
+  </Style>
+
+  <!--
+    **行内小动作按钮**（模块视图里贴在一行末尾的图标按钮，如通道行的隐藏 / 适应 Y / 删除）。
+
+    这三个按钮过去**不是同一套外观**：两个 Toggle 有面有边，删除是透明无边（看起来不像按钮）；
+    勾上之后的底色也不是这一支色板的色 —— Fluent 的 `:checked` 打在模板部件上，盖过了控件属性。
+    现在两类共用 `ModuleRowActionButtonTheme` / `ModuleRowActionToggleTheme`（同文件上面）；
+    这两条把主题指过去，剩下的只是**一套五态颜色**，Button 与 ToggleButton 逐条对齐。
+
+    尺寸不在这里：它是模块控件库自己的一档（`Sdk.Ui/Themes/Controls.axaml` 的 `.module-row-action`）。
+    颜色只取色板 token；删除红用的就是全应用那一套失败色与其两档派生。
+  -->
+  <Style Selector="Button.module-row-action">
+    <Setter Property="Theme" Value="{DynamicResource ModuleRowActionButtonTheme}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceControlBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+
+  <Style Selector="ToggleButton.module-row-action">
+    <Setter Property="Theme" Value="{DynamicResource ModuleRowActionToggleTheme}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceControlBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+
+  <Style Selector=":is(Button).module-row-action:pointerover">
+    <Setter Property="Background" Value="{DynamicResource SurfaceTabHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+
+  <Style Selector=":is(Button).module-row-action:pressed">
+    <Setter Property="Background" Value="{DynamicResource SurfaceButtonFacePressedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+
+  <!-- 选中态：与"我在看这一条"的语义一致（叠加层选中底 + 主色墨）。 -->
+  <Style Selector="ToggleButton.module-row-action:checked">
+    <Setter Property="Background" Value="{DynamicResource OverlaySelection}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}" />
+  </Style>
+
+  <Style Selector="ToggleButton.module-row-action:checked:pointerover">
+    <Setter Property="Background" Value="{DynamicResource SurfaceTabSelectedHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}" />
+  </Style>
+
+  <Style Selector=":is(Button).module-row-action:disabled">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+
+  <!--
+    删除档位（`.danger`）：与主窗口/组合页的删除按钮同一支失败色，白图标。
+    它排在普通五态之后 ⇒ 红面不被"指向/按下"的淡主色盖掉，三态各自有一档红。
+  -->
+  <Style Selector=":is(Button).module-row-action.danger">
+    <Setter Property="Background" Value="{DynamicResource SemanticError}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SemanticError}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextOnAccent}" />
+  </Style>
+
+  <Style Selector=":is(Button).module-row-action.danger:pointerover">
+    <Setter Property="Background" Value="{DynamicResource ButtonDangerFaceHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ButtonDangerFaceHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextOnAccent}" />
+  </Style>
+
+  <Style Selector=":is(Button).module-row-action.danger:pressed">
+    <Setter Property="Background" Value="{DynamicResource ButtonDangerFacePressedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ButtonDangerFacePressedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextOnAccent}" />
   </Style>
 </Styles>

@@ -2392,6 +2392,7 @@ public sealed class WaveformDisplayModule : IModule, IActivitySource, IDisposabl
             {
                 WindowMin = hasRange ? min : float.NaN,
                 WindowMax = hasRange ? max : float.NaN,
+                LatestValue = history.LatestFinite,
             });
         }
 

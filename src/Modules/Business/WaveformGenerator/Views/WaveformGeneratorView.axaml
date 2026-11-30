@@ -79,7 +79,7 @@
                                 CommitMode="OnChange" Value="{x:Static views:WaveformGeneratorViewKeys.GroupId}" />
           <ui:ModuleToggle Canvas.Left="452" Canvas.Top="26" Width="36" Height="22" IsChecked="True"
                            Value="{x:Static views:WaveformGeneratorViewKeys.GroupEnabled}" />
-          <ui:ModuleLabel Canvas.Left="490" Canvas.Top="26" Width="48" Height="22" Classes="caption"
+          <ui:ModuleLabel Canvas.Left="490" Canvas.Top="27" Width="48" Height="22" Classes="caption"
                           VerticalAlignment="Center" Text="{loc:Tr view.enabled}" />
 
           <ui:ModuleLabel Canvas.Left="0" Canvas.Top="52" Width="42" Height="22" Classes="caption right"
@@ -148,7 +148,7 @@
           <ui:ModuleToggle x:Name="ChannelEnabledToggle" Canvas.Left="452" Canvas.Top="114" Width="36" Height="22"
                            IsChecked="True"
                            Value="{x:Static views:WaveformGeneratorViewKeys.ChannelEnabled}" />
-          <ui:ModuleLabel Canvas.Left="490" Canvas.Top="114" Width="48" Height="22" Classes="caption"
+          <ui:ModuleLabel Canvas.Left="490" Canvas.Top="115" Width="48" Height="22" Classes="caption"
                           VerticalAlignment="Center" Text="{loc:Tr view.enabled}" />
 
           <ui:ModuleLabel Canvas.Left="0" Canvas.Top="142" Width="42" Height="26" Classes="caption right"

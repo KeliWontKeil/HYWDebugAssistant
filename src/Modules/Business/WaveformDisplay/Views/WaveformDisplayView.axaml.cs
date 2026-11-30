@@ -126,6 +126,9 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
     private static string Tr(string key) =>
         TextCatalog.Get(typeof(WaveformDisplayView).Assembly, key);
 
+    private static string Tr(string key, params object?[] args) =>
+        TextCatalog.Get(typeof(WaveformDisplayView).Assembly, key, args);
+
     /// <inheritdoc />
     public void Refresh(IModuleViewContext context)
     {
@@ -432,7 +435,7 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
         var row = new Grid
         {
             Height = 22,
-            ColumnDefinitions = new ColumnDefinitions("18,14,*,72,18,18,18"),
+            ColumnDefinitions = new ColumnDefinitions("18,14,*,Auto,18,18,18"),
             ClipToBounds = true,
             Background = channel.Index == _activeChannelIndex
                 ? FindBrush("SurfaceTabHoverBrush")
@@ -488,17 +491,25 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
         Grid.SetColumn(name, 2);
         row.Children.Add(name);
 
-        var readout = new ModuleLabel
+        // 行里只放**当前值**（该通道最近一个有限样本，用通道色）。
+        // 窗口范围不进这一行：小数位一多就会把通道名挤没，而"这一段最小/最大是多少"
+        // 更该跟着「适应 Y」那只按钮走 —— 见 SetFitTip。
+        var value = new ModuleLabel
         {
-            FontSize = 9,
-            Foreground = FindBrush("TextSecondary", FallbackText),
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ResolveChannelBrush(channel),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(2, 0, 3, 0),
+            MinWidth = 34,
+            MaxWidth = 64,
+            TextAlignment = TextAlignment.Right,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        Grid.SetColumn(readout, 3);
-        row.Children.Add(readout);
+        ToolTip.SetTip(value, Tr("view.channelValue"));
+        Grid.SetColumn(value, 3);
+        row.Children.Add(value);
 
         var hide = MakeToggleButton("icon.group.hide", Tr("view.hideCurve"), channel.Visible);
         hide.Click += (_, _) =>
@@ -520,7 +531,7 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
         Grid.SetColumn(fit, 5);
         row.Children.Add(fit);
 
-        var delete = MakeCommandButton("icon.group.delete", Tr("view.deleteChannel"));
+        var delete = MakeCommandButton("icon.group.delete", Tr("view.deleteChannel"), danger: true);
         delete.Click += (_, _) => SubmitAction(new { op = "deleteChannel", index = channel.Index });
         Grid.SetColumn(delete, 6);
         row.Children.Add(delete);
@@ -538,7 +549,7 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
             }
         };
 
-        _channelRows.Add(new ChannelRowVisual(channel.Index, row, colorButton, name, readout, hide, fit, delete));
+        _channelRows.Add(new ChannelRowVisual(channel.Index, row, colorButton, name, value, hide, fit, delete));
         return row;
     }
 
@@ -595,7 +606,10 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
                 ? FindBrush("SurfaceTabHoverBrush")
                 : Brushes.Transparent;
             row.Row.Opacity = channel.Missing ? 0.55 : 1;
-            row.ColorButton.Background = ResolveChannelBrush(channel);
+            var brush = ResolveChannelBrush(channel);
+            row.ColorButton.Background = brush;
+            // 当前值用通道色：改色即时生效，不必等下一次快照。
+            row.Value.Foreground = brush;
             row.Hide.IsChecked = channel.Visible;
             row.Hide.IsEnabled = !channel.Missing;
             row.Fit.IsChecked = activeGroup is { YAuto: true, YFitChannel: var fit } && fit == channel.Index;
@@ -809,6 +823,14 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
         SetInput(_yMaxInput, Format(snapshot.YMax));
     }
 
+    /// <summary>
+    /// 更新通道行的**当前值**，并把本窗口的 `最小值~最大值` 挂到「适应 Y」那只按钮的悬停提示上。
+    /// </summary>
+    /// <remarks>
+    /// 范围读数**不进这一行**：小数位一多（如 `-10.23~10.23`）它会把通道名挤没。
+    /// 现在它跟着**与它直接相关的那只按钮**走：想知道"这条曲线这一段的范围是多少"，
+    /// 指针停在该通道的适应 Y 上就能看到；行内只留最重要的当前值。
+    /// </remarks>
     private void UpdateReadouts(SeriesWindowSnapshot snapshot)
     {
         foreach (var row in _channelRows)
@@ -816,26 +838,36 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
             var info = _channels.Find(item => item.Index == row.Index);
             if (info is { Missing: true })
             {
-                row.Readout.Text = Tr("view.missingChannel");
-                ToolTip.SetTip(row.Readout, null);
+                // 缺失时值那一格直接写"缺失"：它原本就是这一行最该看的信息，
+                // 不另开一格，也不退化成 "-"（那样和"暂时没有有效样本"分不出来）。
+                row.Value.Text = Tr("view.missingChannel");
+                SetFitTip(row, null);
                 continue;
             }
 
             var channel = FindChannel(snapshot, row.Index);
-            if (channel is null
-                || !float.IsFinite(channel.WindowMin)
-                || !float.IsFinite(channel.WindowMax))
+            if (channel is null)
             {
-                row.Readout.Text = "-~-";
-                ToolTip.SetTip(row.Readout, null);
+                row.Value.Text = "-";
+                SetFitTip(row, null);
                 continue;
             }
 
-            var text = FormatValue(channel.WindowMin) + "~" + FormatValue(channel.WindowMax);
-            row.Readout.Text = text;
-            ToolTip.SetTip(row.Readout, text);
+            // 当前值来自"最近一个有限样本"，与窗口范围无关：窗口里没有有效点时它照样有值。
+            row.Value.Text = float.IsFinite(channel.LatestValue) ? FormatValue(channel.LatestValue) : "-";
+
+            var range = float.IsFinite(channel.WindowMin) && float.IsFinite(channel.WindowMax)
+                ? FormatValue(channel.WindowMin) + "~" + FormatValue(channel.WindowMax)
+                : "-~-";
+
+            // 提示是"按钮自述 + 这一段的范围"两行；按钮自己的作用仍写在第一行，不让范围把它挤掉。
+            SetFitTip(row, Tr("view.fitY") + Environment.NewLine + Tr("view.channelRange", range));
         }
     }
+
+    /// <summary>给「适应 Y」按钮换一条悬停提示（<see langword="null"/> ⇒ 回到按钮自己的作用）。</summary>
+    private static void SetFitTip(ChannelRowVisual row, string? tip) =>
+        ToolTip.SetTip(row.Fit, tip ?? Tr("view.fitY"));
 
     private static SeriesWindowChannel? FindChannel(SeriesWindowSnapshot snapshot, int index)
     {
@@ -1126,7 +1158,7 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
         return button;
     }
 
-    private static Button MakeCommandButton(string iconKey, string tooltip)
+    private static Button MakeCommandButton(string iconKey, string tooltip, bool danger = false)
     {
         var button = new Button
         {
@@ -1142,6 +1174,12 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
             },
         };
         button.Classes.Add("module-row-action");
+        if (danger)
+        {
+            // 删除档位与主窗口/组合页的删除按钮同一支失败色：只加类，颜色在宿主样式里。
+            button.Classes.Add("danger");
+        }
+
         ToolTip.SetTip(button, tooltip);
         return button;
     }
@@ -1248,7 +1286,7 @@ public sealed partial class WaveformDisplayView : ModuleView, IModuleViewElement
         Grid Row,
         Button ColorButton,
         TextBox Name,
-        ModuleLabel Readout,
+        ModuleLabel Value,
         ToggleButton Hide,
         ToggleButton Fit,
         Button Delete);

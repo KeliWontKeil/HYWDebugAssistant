@@ -64,11 +64,11 @@
                          IsChecked="{Binding AppTopmost, Mode=TwoWay}" />
 
             <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Content="{loc:Tr interaction.showAll}" Command="{Binding ShowAllWindowsCommand}" />
                 <Button Content="{Binding AllLockedActionText}"
                         Command="{Binding ToggleAllLockedCommand}"
                         ToolTip.Tip="{loc:Tr interaction.lockAll.tip}" />
                 <Button Content="{loc:Tr interaction.raiseAll}" Command="{Binding RaiseAllWindowsCommand}" />
-                <Button Content="{loc:Tr interaction.showAll}" Command="{Binding ShowAllWindowsCommand}" />
             </StackPanel>
 
             <Border Classes="pane" Padding="4" Height="180" MinHeight="120">
@@ -92,11 +92,12 @@
                                                        TextTrimming="CharacterEllipsis"
                                                        Text="{Binding Title}" />
                                             <TextBlock FontSize="10" VerticalAlignment="Center"
+                                                       Margin="0,2,0,0"
                                                        TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextMuted}"
                                                        Text="{Binding StatusText}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1"
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1" Margin="0,0,4,0"
                                                     VerticalAlignment="Center">
                                             <ui:IconButton Classes="icon" Width="20" Height="20" MinHeight="20"
                                                            Icon="{x:Static ui:ShellIcons.Hide}"
@@ -127,7 +128,7 @@
                                                            Icon="{x:Static ui:ShellIcons.Raise}"
                                                            ToolTip.Tip="{loc:Tr interaction.modules.raise}"
                                                            Command="{Binding RaiseCommand}" />
-                                            <ui:IconButton Classes="icon" Width="20" Height="20" MinHeight="20"
+                                            <ui:IconButton Classes="danger icon" Width="20" Height="20" MinHeight="20"
                                                            Icon="{x:Static ui:ShellIcons.Close}"
                                                            ToolTip.Tip="{loc:Tr interaction.modules.close}"
                                                            Command="{Binding CloseCommand}" />

@@ -10,7 +10,8 @@
 |---|---|---|
 | 可执行文件与依赖 | 主应用程序、框架程序集、运行时配置 | 否 |
 | `modules\` | 内置模块包，一个子目录一个模块 | 否；删掉对应模块即消失 |
-| `modules\external\` | 外部导入的模块包 | 可以；该模块随之消失 |
+| `modules\external\` | 外部导入的模块包 | 可以（界面里删，见[模块管理](../guides/manage-modules.md)）；该模块随之消失 |
+| `modules\external\_trash\` | 已删除外部包的暂存处 | 自动；启动时清空 |
 | `resources\i18n\` | 框架文本表 | 否；缺了界面显示键名 |
 | `resources\icons\` | 框架图标 | 否；缺了显示占位 |
 | `resources\seeds\` | 出厂种子，只在目标缺失时投放 | 可以；不再投放 |

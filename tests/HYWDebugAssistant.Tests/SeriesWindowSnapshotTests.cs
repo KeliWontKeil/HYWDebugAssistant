@@ -27,6 +27,18 @@ public class SeriesWindowSnapshotTests
         store.DisplayFor("m1").SetSeriesWindow("series", first);
         store.ReadSeriesWindow("m1", "series").ShouldBeSameAs(first);
 
+        // **当前值默认未知**：没带就是 NaN（界面据此显示 "-"，不去编一个 0）。
+        first.Channels.ShouldHaveSingleItem().LatestValue.ShouldBe(float.NaN);
+
+        // 窗口统计与"现在是多少"是两件事：可以只有前者、也可以只有后者。
+        var live = first with
+        {
+            Version = 3,
+            Channels = [first.Channels[0] with { LatestValue = 7.5f }],
+        };
+        store.DisplayFor("m1").SetSeriesWindow("series", live);
+        store.ReadSeriesWindow("m1", "series")!.Channels[0].LatestValue.ShouldBe(7.5f);
+
         var second = first with { Version = 2, XRangeStart = 1, XRangeEnd = 2 };
         store.DisplayFor("m1").SetSeriesWindow("series", second);
         store.ReadSeriesWindow("m1", "series").ShouldBeSameAs(second);

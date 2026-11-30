@@ -396,11 +396,34 @@ public sealed partial class ModuleCatalogViewModel : ViewModelBase
             _selectedCatalogItem = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedCatalogEntry));
+            OnPropertyChanged(nameof(CanDeleteSelectedModule));
         }
     }
 
     /// <summary>选中的可用模块（标题行 / 未选择时为 <see langword="null"/>）。</summary>
     public ModuleCatalogRowViewModel? SelectedCatalogEntry => _selectedCatalogItem?.Entry;
+
+    /// <summary>
+    /// 选中的模块包能不能删：**只有外部包能删**（内置包随产品发布，删掉与发布记录对不上）。
+    /// </summary>
+    /// <remarks>
+    /// 这里只看来源，不看"现在有没有人在用"——后者要点了才知道，且拒绝的原因要写进状态行，
+    /// 不能提前把按钮置灰却不解释（那样用户只会觉得按钮坏了）。
+    /// </remarks>
+    public bool CanDeleteSelectedModule => SelectedCatalogEntry is { IsExternal: true };
+
+    /// <summary>
+    /// 删除**之前**要不要问一句：只有"外部包 + 现在没人用"才值得确认。
+    /// </summary>
+    /// <remarks>
+    /// 其余情形（内置包 / 还有实例 / 被依赖）**直接调命令**、不弹确认框：命令会拒绝并给出
+    /// 那句完整的原因，界面把它原样写进状态行。这样"为什么不能删"只有一个来源
+    /// （Core 的文本表），界面不会抄第二份措辞、也不会让人白按一次「确定」。
+    /// </remarks>
+    /// <returns>true = 需要确认框。</returns>
+    public bool ShouldConfirmDelete() =>
+        SelectedCatalogEntry is { IsExternal: true } entry
+        && !_query.GetModuleUsage(entry.ModuleId).IsInUse;
 
     /// <summary>选中的占位实例。</summary>
     [ObservableProperty]
@@ -500,6 +523,50 @@ public sealed partial class ModuleCatalogViewModel : ViewModelBase
     /// <summary>打开外部模块目录选择器。</summary>
     [RelayCommand]
     private void ImportModules() => ImportModulesRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// **删除选中的外部模块包**（确认框由视图给）：注销定义、包目录移出扫描范围，重启后清空。
+    /// </summary>
+    /// <remarks>
+    /// 占用判定（现场有实例 / 有已加载模块依赖它）交给命令面，拒绝原因写在状态行 ——
+    /// 界面只负责"问一句"，两条入口（按钮/将来可能的右键）共用这一实现。
+    /// </remarks>
+    public void DeleteSelectedModule()
+    {
+        if (SelectedCatalogEntry is not { } entry)
+        {
+            SetStatus(false, CatalogText.Get("catalog.status.selectModule"));
+            return;
+        }
+
+        if (!CanDeleteSelectedModule)
+        {
+            SetStatus(false, CatalogText.Get("catalog.status.deleteBuiltIn"));
+            return;
+        }
+
+        var result = _command.DeleteModulePackage(entry.ModuleId);
+
+        // 成功与失败都直接用命令面给的那一句：它带着"包目录已移出、下次启动清空"
+        // 或"还有 N 个实例在运行"这类**后果**，再包一层"删除成功/失败"只会把后果挤进悬停提示。
+        SetStatus(
+            result.Succeeded,
+            result.Succeeded
+                ? result.Notices.Count > 0
+                    ? result.Notices[0]
+                    : CatalogText.Get("catalog.status.deleteDone")
+                : result.Failures.Count > 0
+                    ? result.Failures[0]
+                    : CatalogText.Get("catalog.status.deleteFailed"),
+            string.Join(Environment.NewLine, result.Succeeded ? result.Notices : result.Failures));
+        Refresh();
+
+        if (result.Succeeded)
+        {
+            // 包文件要等下次启动才真正消失（程序集还载在进程里）⇒ 立刻给"保存并重启"。
+            RestartRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     /// <summary>列出这次导入会撞名的项（只读；空 = 直接导入即可）。</summary>
     /// <param name="directory">外部包目录或外层文件夹。</param>

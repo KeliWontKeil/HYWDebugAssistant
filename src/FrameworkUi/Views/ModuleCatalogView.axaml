@@ -142,14 +142,21 @@
                     </local:ModuleCatalogListBox.ItemTemplate>
                 </local:ModuleCatalogListBox>
 
-                <!-- 区域底行：左「加入现场」（页面级帮助在页面顶行，不在框内） -->
-                <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="2,4,0,0">
+                <!-- 区域底行：左「加载 / 删除」（页面级帮助在页面顶行，不在框内） -->
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="2,4,0,0" Spacing="4">
                     <Button HorizontalAlignment="Left"
                             Classes="accent"
                             MinWidth="60"
                             Content="{loc:Tr catalog.add}"
                             Command="{Binding AddCommand}"
                             ToolTip.Tip="{loc:Tr catalog.add.tip}" />
+                    <Button HorizontalAlignment="Left"
+                            Classes="danger"
+                            MinWidth="60"
+                            Content="{loc:Tr catalog.delete}"
+                            IsEnabled="{Binding CanDeleteSelectedModule}"
+                            Click="OnDeleteModuleClicked"
+                            ToolTip.Tip="{loc:Tr catalog.delete.tip}" />
                 </StackPanel>
             </Grid>
         </Border>

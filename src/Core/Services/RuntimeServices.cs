@@ -201,6 +201,12 @@ public sealed class RuntimeServices : IRuntimeQuery, IRuntimeCommand
 
             foreach (var directory in Directory.EnumerateDirectories(root))
             {
+                if (IsTrashDirectory(directory))
+                {
+                    // 回收站不是来源：里面的包已被用户删除，别再当"跳过了一个包"计进诊断。
+                    continue;
+                }
+
                 if (!File.Exists(Path.Combine(directory, "module.json")))
                 {
                     skipped++;
@@ -582,6 +588,135 @@ public sealed class RuntimeServices : IRuntimeQuery, IRuntimeCommand
 
         return new FolderImportResult(moduleCount, compositeCount, notices, failures, skippedCount);
     }
+
+    /// <inheritdoc />
+    public CommandResult DeleteModulePackage(string moduleIdLiteral)
+    {
+        if (!ModuleId.TryParse(moduleIdLiteral, out var moduleId)
+            || !_registry.TryResolve(moduleId, out var definition)
+            || definition is null)
+        {
+            return CommandResult.Fail([CoreText.Get("core.services.moduleDelete.notFound", moduleIdLiteral)]);
+        }
+
+        var key = moduleId.ToString();
+        if (!_modulePackages.TryGetValue(key, out var origin) || !origin.IsExternal)
+        {
+            // 内置包随产品发布：删掉会让产品与发布记录对不上，也不该由界面做。
+            return CommandResult.Fail([CoreText.Get("core.services.moduleDelete.builtIn", definition.DisplayName)]);
+        }
+
+        var usage = GetModuleUsage(key);
+        if (usage.InstanceCount > 0)
+        {
+            return CommandResult.Fail([CoreText.Get(
+                "core.services.moduleDelete.inUse",
+                definition.DisplayName,
+                usage.InstanceCount)]);
+        }
+
+        if (usage.DependentModuleIds.Count > 0)
+        {
+            return CommandResult.Fail([CoreText.Get(
+                "core.services.moduleDelete.requiredBy",
+                definition.DisplayName,
+                string.Join("、", usage.DependentModuleIds))]);
+        }
+
+        // **先移动、后注销**：移动失败时清单与注册表都保持原样，用户还有机会重试或手工处理。
+        var trashRoot = ResolveTrashRoot();
+        var target = Path.Combine(
+            trashRoot,
+            $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(origin.PackageDirectory))}"
+            + $"-{DateTime.Now.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture)}");
+        try
+        {
+            _ = Directory.CreateDirectory(trashRoot);
+            Directory.Move(origin.PackageDirectory, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return CommandResult.Fail([CoreText.Get(
+                "core.services.moduleDelete.moveFailed",
+                definition.DisplayName,
+                ex.Message)]);
+        }
+
+        _ = _installer.TryUninstall(moduleId);
+        _ = _modulePackages.Remove(key);
+        _ = _reportedScanNotices.Remove($"changed:{origin.PackageDirectory}");
+        _ = _reportedScanNotices.Remove($"duplicate:{origin.PackageDirectory}");
+
+        lock (_catalogGate)
+        {
+            _catalogCache = null;
+        }
+
+        return CommandResult.Ok([CoreText.Get(
+            "core.services.moduleDelete.done",
+            definition.DisplayName)]);
+    }
+
+    /// <summary>
+    /// 清空外部包回收站：由组合根在**扫描之前**调用。
+    /// </summary>
+    /// <remarks>
+    /// 删除外部模块时程序集还被本进程占着（实测：文件与目录删除都被拒，只有改名/移动可行），
+    /// 所以那一轮只把目录移进回收站；真正的删除只能留给下一次启动 —— 那时没有任何包被载入。
+    /// 清不掉（被别的进程占着）就留着，下次再试：这里不报错、不阻断启动。
+    /// </remarks>
+    /// <param name="trashRoot">回收站目录；缺省 = 默认外部目录下的 `_trash`。</param>
+    public static void PurgeDeletedModulePackages(string? trashRoot = null)
+    {
+        var trash = trashRoot ?? StoragePaths.ModuleTrashRoot;
+        if (!Directory.Exists(trash))
+        {
+            return;
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(trash))
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 占用中：留在回收站，下次启动再清。
+            }
+        }
+
+        try
+        {
+            if (!Directory.EnumerateFileSystemEntries(trash).Any())
+            {
+                Directory.Delete(trash);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// 这台实例的回收站目录：**挂在它自己的外部包目录下**（`&lt;ExternalModuleDirectory&gt;\_trash`）。
+    /// </summary>
+    /// <remarks>
+    /// 刻意不从 <see cref="StoragePaths"/> 直接取：那次取的是"产品目录下的默认外部目录"，
+    /// 而实例可能被注入到别处（测试、别的分发形态）。回收站必须跟着**这个实例**的外部目录走，
+    /// 否则"移到别处去了、扫描时不跳过了、删除也就不生效"。
+    /// </remarks>
+    private string ResolveTrashRoot() =>
+        Path.Combine(
+            ExternalModuleDirectory ?? StoragePaths.ExternalModulesRoot,
+            StoragePaths.ModuleTrashDirectoryName);
+
+    /// <summary>这个目录是不是外部包回收站（扫包时必须跳过，否则会把它当成"跳过了一个包"）。</summary>
+    private static bool IsTrashDirectory(string directory) =>
+        string.Equals(
+            Path.GetFileName(Path.TrimEndingDirectorySeparator(directory)),
+            StoragePaths.ModuleTrashDirectoryName,
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>导入一批已发现的模块包目录；失败项不中断其余。</summary>
     /// <param name="packages">包目录（来自扫描器）。</param>
@@ -2486,6 +2621,42 @@ public sealed class RuntimeServices : IRuntimeQuery, IRuntimeCommand
             _catalogCache = catalog;
             return catalog;
         }
+    }
+
+    /// <inheritdoc />
+    public ModuleUsageView GetModuleUsage(string moduleIdLiteral)
+    {
+        if (string.IsNullOrWhiteSpace(moduleIdLiteral))
+        {
+            return new ModuleUsageView(0, [], []);
+        }
+
+        var instanceIds = new List<string>();
+        foreach (var instance in _runtime.Content.Instances)
+        {
+            if (string.Equals(instance.Definition.Id.ToString(), moduleIdLiteral, StringComparison.Ordinal))
+            {
+                instanceIds.Add(instance.InstanceId);
+            }
+        }
+
+        // 依赖反查只看**已加载**的定义：没加载的包没有"谁依赖我"可言。
+        var dependents = new List<string>();
+        foreach (var definition in _registry.Definitions)
+        {
+            foreach (var dependency in definition.DependsOn)
+            {
+                if (string.Equals(dependency, moduleIdLiteral, StringComparison.Ordinal))
+                {
+                    dependents.Add(definition.Id.ToString());
+                    break;
+                }
+            }
+        }
+
+        instanceIds.Sort(StringComparer.Ordinal);
+        dependents.Sort(StringComparer.Ordinal);
+        return new ModuleUsageView(instanceIds.Count, instanceIds, dependents);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@
   "language": "zh-Hans",
   "entries": {
     "catalog.status.failed": "失败：{0}",
+    "catalog.status.deleteFailed": "删除失败，详情见状态提示",
     "catalog.status.importFailed": "导入失败",
     "catalog.status.rescanFailed": "重新扫描失败",
     "composite.missingModule": "缺失模块",

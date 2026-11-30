@@ -173,7 +173,12 @@ public sealed class EmptyRuntime : IRuntimeQuery, IRuntimeCommand
         new("hyw/data-monitor", "数据显示器", "把收到的字节显示出来（文本 / 十六进制）；可暂停、换行、加时间戳、清空、保存 .txt", "None", "modules/data-monitor", false, ["monitor", "display"], TypeKeys: ["RawBytes"]),
         new("hyw/raw-to-waveform", "原始波形转换器", "把字节流整形成波形帧（两种类型：入口字节、出口波形）", "Network", "modules/raw-to-waveform", false, ["converter", "waveform", "protocol"], TypeKeys: ["RawBytes", "WaveformFrame"]),
         new("hyw/hex-string-converter", "HEX ↔ 字符串转换器", "十六进制与字符串互转的离线小工具（无端口）", "None", "modules/hex-string-converter", false, ["hex", "tool"]),
+        // 一条**外部**包：设计器里要能同时看到"删除按钮可用/不可用"两态。
+        new("author/external-sample", "外部示例模块", "从外部包目录导入的模块（来源标注与内置不同）", "None", "modules/external/external-sample", false, ["other"], IsExternal: true),
     ];
+
+    /// <inheritdoc />
+    public ModuleUsageView GetModuleUsage(string moduleIdLiteral) => new(0, [], []);
 
     /// <inheritdoc />
     public StorageLocationsView GetStorageLocations() => new(
@@ -317,6 +322,9 @@ public sealed class EmptyRuntime : IRuntimeQuery, IRuntimeCommand
 
     /// <inheritdoc />
     public CommandResult RescanModuleSources() => CommandResult.Ok();
+
+    /// <inheritdoc />
+    public CommandResult DeleteModulePackage(string moduleIdLiteral) => CommandResult.Ok();
 
     /// <inheritdoc />
     public CommandResult AddModule(string instanceId, string moduleIdLiteral) => CommandResult.Ok();

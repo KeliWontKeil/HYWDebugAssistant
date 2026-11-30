@@ -28,6 +28,8 @@
     "status.saved": "已保存：{0}（{1} 行）",
     "status.saving": "正在保存… {0}%",
     "view.channelFallback": "通道 {0}",
+    "view.channelRange": "当前窗口：{0}",
+    "view.channelValue": "该通道最近一个有效采样值",
     "view.clear": "清空数据",
     "view.color": "颜色",
     "view.colorTitle": "曲线颜色",

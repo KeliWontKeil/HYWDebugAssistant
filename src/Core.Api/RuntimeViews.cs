@@ -806,6 +806,25 @@ public sealed record ModuleCatalogEntryView(
     IReadOnlyList<string>? TypeKeys = null);
 
 /// <summary>
+/// **一个模块包现在的用处**：删包之前先看它会不会伤到现场（只读查询）。
+/// </summary>
+/// <param name="InstanceCount">现场里这个模块的实例数（含停用的；占位实例不算）。</param>
+/// <param name="InstanceIds">这些实例的 ID（用于在提示里点名）。</param>
+/// <param name="DependentModuleIds">声明依赖这个模块的**已加载**模块标识（`作者/模块名`）。</param>
+/// <remarks>
+/// 两条占用口径都是"删了就出事"：实例会变成占位实例、依赖它的包下次加载会失败。
+/// 因此删除按钮拿它做前置判定——**先回答会不会伤到别人，再决定删不删**。
+/// </remarks>
+public sealed record ModuleUsageView(
+    int InstanceCount,
+    IReadOnlyList<string> InstanceIds,
+    IReadOnlyList<string> DependentModuleIds)
+{
+    /// <summary>现在是否有人在用（有实例或被依赖）。</summary>
+    public bool IsInUse => InstanceCount > 0 || DependentModuleIds.Count > 0;
+}
+
+/// <summary>
 /// **建网候选**：发送端 → 接收端，**即将**因「接触且对齐」而连上。
 /// </summary>
 /// <param name="SourceLiteral">发送端口字面量（<c>实例ID.口名</c>）。</param>

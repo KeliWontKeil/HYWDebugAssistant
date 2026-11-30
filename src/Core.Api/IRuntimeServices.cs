@@ -181,6 +181,17 @@ public interface IRuntimeQuery
     IReadOnlyList<ModuleCatalogEntryView> GetModuleCatalog();
 
     /// <summary>
+    /// **一个模块包现在的用处**（只读）：现场有几个它的实例、有哪些已加载模块依赖它。
+    /// </summary>
+    /// <remarks>
+    /// 供删除包之前做前置判定：这两样只要非空，删掉就会伤到现场（实例降级为占位实例、
+    /// 依赖它的包下次加载失败），因此要先让用户处理掉再删。
+    /// 未知标识 ⇒ 全 0/空（不抛）。
+    /// </remarks>
+    /// <param name="moduleIdLiteral">模块标识字面量。</param>
+    ModuleUsageView GetModuleUsage(string moduleIdLiteral);
+
+    /// <summary>
     /// **预览建网**：按「接触且对齐」规则算出**将会建立**的连接（不产生任何副作用）。
     /// </summary>
     /// <remarks>
@@ -426,6 +437,24 @@ public interface IRuntimeCommand
     /// （框架不实现热重载；对"本次启动后重新构建过"的包，目录信息里会给出需重启提示）。
     /// </remarks>
     CommandResult RescanModuleSources();
+
+    /// <summary>
+    /// **删除一个外部模块包**：注销定义、把包目录移出扫描范围，文件由下次启动清空。
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item><b>只删外部包</b>：内置包随产品发布，删掉会让产品与发布记录对不上 ⇒ 直接拒绝；</item>
+    ///   <item><b>现场有实例 / 有已加载模块依赖它 ⇒ 拒绝</b>：删了会让实例降级成占位实例、
+    ///     让依赖它的包下次加载失败。先移除实例/依赖者再删（见 <see cref="GetModuleUsage"/>）；</item>
+    ///   <item><b>为什么是"移入回收站"而不是"就地删除"</b>：本进程已把该包的程序集载入，
+    ///     运行期删不掉其中的 dll（实测：文件与目录删除都被拒，只剩改名/移动可行）。
+    ///     因此目录移进 <c>modules\external\_trash</c>（同一卷改名，不受锁影响），
+    ///     下次启动时统一清空 —— 界面上它已经不在清单里了；</item>
+    ///   <item>不迁移任何引用：工作区/组合件里指向它的实例下次打开会变成占位实例（既有机制）。</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="moduleIdLiteral">模块标识字面量（必须是已加载的外部包）。</param>
+    CommandResult DeleteModulePackage(string moduleIdLiteral);
 
     /// <summary>加入模块实例（按模块标识字面量解析定义）。</summary>
     CommandResult AddModule(string instanceId, string moduleIdLiteral);

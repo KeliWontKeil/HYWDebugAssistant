@@ -22,6 +22,20 @@ public static class StoragePaths
     /// <summary>默认模块目录下的**外部导入包**子目录名（`modules\external`）。</summary>
     public const string ExternalModulesDirectoryName = "external";
 
+    /// <summary>
+    /// 外部包目录下的**待清理回收站**子目录名（`modules\external\_trash`）：
+    /// 删除外部模块时包目录先移到这里（进程还占着程序集，删不掉），下次启动统一清空。
+    /// </summary>
+    /// <remarks>
+    /// 前缀下划线：既不与包目录名混淆（包目录名来自用户导入的文件夹名），
+    /// 也让"扫包时跳过它"这条更醒目 —— 扫描器按这个名字排除。
+    /// </remarks>
+    public const string ModuleTrashDirectoryName = "_trash";
+
+    /// <summary>外部包待清理回收站（`modules\external\_trash`）。</summary>
+    public static string ModuleTrashRoot =>
+        Path.Combine(ExternalModulesRoot, ModuleTrashDirectoryName);
+
     /// <summary>用户组合文件默认目录名（= `<程序目录>\composites`；对话框初值，**允许选别处**）。</summary>
     public const string CompositesDirectoryName = "composites";
 

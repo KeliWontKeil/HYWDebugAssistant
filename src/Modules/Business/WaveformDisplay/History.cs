@@ -17,6 +17,14 @@ internal sealed class ChannelHistory
     /// <summary>第一条样本对应的全局样本索引（中途出现的通道从出现位置开始）。</summary>
     public long StartIndex { get; private set; }
 
+    /// <summary>最近一个有限样本（NaN = 还没有过有效样本）。</summary>
+    /// <remarks>
+    /// 追加是 O(1)，这里顺手记下即可：**保留窗口之外的样本也要算**——
+    /// 它回答"现在是多少"，与"这一段里最小/最大是多少"是两个问题。
+    /// 丢头（<see cref="DropOldest"/>）不动它：丢的是最旧的，不影响"最近一个"。
+    /// </remarks>
+    public float LatestFinite { get; private set; } = float.NaN;
+
     /// <summary>估算占用字节（按已分配块计）。</summary>
     public long EstimatedBytes => (long)_chunks.Count * ChunkSize * sizeof(float);
 
@@ -41,6 +49,11 @@ internal sealed class ChannelHistory
 
         _chunks[chunkIndex][(int)(position % ChunkSize)] = value;
         Count++;
+
+        if (float.IsFinite(value))
+        {
+            LatestFinite = value;
+        }
     }
 
     /// <summary>
@@ -102,5 +115,6 @@ internal sealed class ChannelHistory
         _head = 0;
         Count = 0;
         StartIndex = 0;
+        LatestFinite = float.NaN;
     }
 }

@@ -610,6 +610,24 @@ public class WaveformModulesTests
         snapshot.Channels[0].Values.ShouldBe([1f, 1.5f]);
         snapshot.Channels[1].Values.ShouldBe([2f, 2.5f]);
 
+        // **当前值** = 该通道最近一个有限样本：与"窗口里最小/最大是多少"是两个问题，
+        // 因此把视图缩到窗口看不到最新点时，它仍应是最新的那个值（不是窗口末尾那个）。
+        snapshot.Channels[0].LatestValue.ShouldBe(1.5f);
+        snapshot.Channels[1].LatestValue.ShouldBe(2.5f);
+
+        // 再灌几帧，让"最新点"离开窗口（范围最短 2 个样本，两帧时缩不动）。
+        Deliver(context, groupId: 9, sequence: 2, values: [3f, 4f]);
+        Deliver(context, groupId: 9, sequence: 3, values: [5f, 6f]);
+        module.OnStep(context, StepReason.Data);
+
+        context.EnqueueInput(
+            WaveformDisplayModule.ActionSource,
+            "{\"op\":\"setRange\",\"start\":0,\"end\":1}");
+        module.PumpOnce(context);
+        var narrowed = Snapshot(context).ShouldNotBeNull();
+        narrowed.Channels[0].Values.ShouldBe([1f, 1.5f], "窗口里只剩头两个点");
+        narrowed.Channels[0].LatestValue.ShouldBe(5f, "当前值与窗口范围无关");
+
         context.EnqueueInput(
             WaveformDisplayModule.ActionSource,
             "{\"op\":\"setVisible\",\"index\":1,\"visible\":false}");

@@ -443,6 +443,7 @@ public class WaveformViewSnapshots
     {
         var min = float.PositiveInfinity;
         var max = float.NegativeInfinity;
+        var lastFinite = float.NaN;
         foreach (var value in values)
         {
             if (!float.IsFinite(value))
@@ -452,12 +453,15 @@ public class WaveformViewSnapshots
 
             min = MathF.Min(min, value);
             max = MathF.Max(max, value);
+            lastFinite = value;
         }
 
         return new SeriesWindowChannel(index, name, null, values)
         {
             WindowMin = min <= max ? min : float.NaN,
             WindowMax = min <= max ? max : float.NaN,
+            // 截图里要看得见"当前值"这一档：取窗口内最后一个有效样本（真实运行中它不受窗口约束）。
+            LatestValue = lastFinite,
         };
     }
 

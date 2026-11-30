@@ -135,6 +135,10 @@ internal static class CompositionRoot
 
         progress?.Invoke(StartupStage.Modules);
 
+        // **先清回收站，再扫包**：上一轮删掉的外部包在这里真正消失（那一轮程序集还被占着）。
+        // 清不掉（被别的进程占着）就留着，不阻断启动。
+        RuntimeServices.PurgeDeletedModulePackages();
+
         var roots = runtime.ResolveScanRoots();
         var installed = runtime.ScanModuleSources(roots);
         var failed = runtime.GetModuleSources().Sum(s => s.FailedPackages);

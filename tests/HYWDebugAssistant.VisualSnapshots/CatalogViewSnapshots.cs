@@ -32,6 +32,45 @@ public class CatalogViewSnapshots
     public async Task 生成快照_模块清单_图块特写() =>
         await SaveAsync("modules/catalog-list-tiles.png", 420, 300);
 
+    /// <summary>
+    /// 选中**外部**模块：底部「删除」按钮由灰变可点，与「加载」并排。
+    /// </summary>
+    /// <remarks>
+    /// 删除按钮的可点性只看来源（内置/外部），不看"现在有没有人在用"——后者在点下去之后
+    /// 由状态行回答。这张图就是"能删的时候长什么样"。
+    /// </remarks>
+    [Fact]
+    public async Task 生成快照_模块清单_选中外部模块() =>
+        await SaveSelectedAsync("modules/catalog-list-external-selected.png", "author/external-sample");
+
+    /// <summary>选中**内置**模块：删除按钮保持灰的（内置包不可删）。</summary>
+    [Fact]
+    public async Task 生成快照_模块清单_选中内置模块() =>
+        await SaveSelectedAsync("modules/catalog-list-builtin-selected.png", "hyw/text-sender");
+
+    private static async Task SaveSelectedAsync(string path, string moduleId) =>
+        await SnapshotSession.Shared.Dispatch(
+            () =>
+            {
+                var viewModel = new ModuleCatalogViewModel(EmptyRuntime.Instance, EmptyRuntime.Instance);
+                viewModel.Refresh();
+                viewModel.SelectedCatalogItem = viewModel.Catalog
+                    .FirstOrDefault(item => string.Equals(item.Entry?.ModuleId, moduleId, StringComparison.Ordinal));
+
+                var window = new Window
+                {
+                    Width = 420,
+                    Height = 760,
+                    Content = new ModuleCatalogView { DataContext = viewModel },
+                };
+
+                window.Show();
+                Pump();
+                SnapshotTool.Save(window, path);
+                window.Close();
+            },
+            CancellationToken.None);
+
     private static async Task SaveAsync(string path, double width, double height)
     {
         await SnapshotSession.Shared.Dispatch(

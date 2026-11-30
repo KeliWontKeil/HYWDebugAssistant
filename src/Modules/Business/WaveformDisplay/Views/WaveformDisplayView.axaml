@@ -27,7 +27,7 @@
     <Grid Grid.Row="0" ColumnDefinitions="*,200" Margin="0,2,0,0">
       <Grid Grid.Column="0" RowDefinitions="*,32">
         <Panel Grid.Row="0">
-          <ui:ChartSurface x:Name="Chart" Margin="2" PlotInset="48,20,48,20"
+          <ui:ChartSurface x:Name="Chart" Margin="2" PlotInset="48,20,52,20"
                            CursorBrush="{DynamicResource ChartCursor}"
                            ShowCursors="True" ShowYCursors="True"
                            YCursorALabel="m" YCursorBLabel="n"

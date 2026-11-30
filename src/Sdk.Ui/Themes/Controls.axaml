@@ -337,50 +337,29 @@
     <Setter Property="BorderThickness" Value="1" />
   </Style>
 
+  <!--
+    行内小动作按钮（隐藏 / 适应 / 删除…）：**这里只管尺寸**。
+    面、边、墨与五态由宿主 App 的 `ButtonChrome.axaml` 给（那一份排在最后声明，
+    且用自带模板把 Fluent 打在模板部件上的 `:checked` / `:pointerover` 颜色摘掉）——
+    两类按钮因此长成同一套，删除档位也只在那一处定义。
+  -->
   <Style Selector="Button.module-row-action">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Width" Value="18" />
     <Setter Property="Height" Value="18" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
 
-  <Style Selector="Button.module-row-action:pointerover">
-    <Setter Property="Background" Value="{DynamicResource SurfaceTabHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
-    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-  </Style>
-
-  <!-- 行内切换按钮：同一个控件既是按钮又显示选中态（隐藏曲线、适应 Y 等）。 -->
+  <!-- 行内切换按钮：同一个控件既是按钮又显示选中态（隐藏曲线、适应 Y 等）；同样只管尺寸。 -->
   <Style Selector="ToggleButton.module-row-action">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Width" Value="18" />
     <Setter Property="Height" Value="18" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Background" Value="{DynamicResource SurfaceControlBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderDefault}" />
-    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
-  </Style>
-
-  <Style Selector="ToggleButton.module-row-action:pointerover">
-    <Setter Property="Background" Value="{DynamicResource SurfaceTabHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
-    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-  </Style>
-
-  <Style Selector="ToggleButton.module-row-action:checked">
-    <Setter Property="Background" Value="{DynamicResource OverlaySelection}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}" />
   </Style>
 
   <Style Selector="Button.module-color-swatch.selected">

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using HYWDebugAssistant.FrameworkUi.ViewModels;
@@ -48,6 +49,42 @@ public partial class ModuleCatalogView : UserControl
             catalog.ImportModulesRequested += OnPickImportDirectory;
         }
     }
+
+    /// <summary>
+    /// 删除选中的外部模块包：能删的先问一句，删不掉的直接交给视图模型（由它把原因写进状态行）。
+    /// </summary>
+    /// <remarks>
+    /// 确认框只出现在"真的会删"的时候；"内置包 / 还有实例 / 被依赖"三种情形不弹框，
+    /// 因为它们的答案是同一句完整的原因，不需要用户再按一次「确定」才肯说出来。
+    /// </remarks>
+    private async void OnDeleteModuleClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ModuleCatalogViewModel catalog
+            || catalog.SelectedCatalogEntry is not { } entry)
+        {
+            return;
+        }
+
+        if (catalog.ShouldConfirmDelete())
+        {
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            var confirmed = await ConfirmDialog.ShowAsync(
+                owner,
+                Loc("catalog.delete.title"),
+                Loc("catalog.delete.message", entry.DisplayName),
+                Loc("catalog.delete"));
+
+            if (!confirmed)
+            {
+                return;
+            }
+        }
+
+        catalog.DeleteSelectedModule();
+    }
+
+    private static string Loc(string key, params object?[] args) =>
+        TextCatalog.Get(typeof(ModuleCatalogView).Assembly, key, args);
 
     /// <summary>选择外部模块目录：校验后复制到默认 `modules\external`，随后只扫描默认目录。</summary>
     private async void OnPickImportDirectory(object? sender, EventArgs e)

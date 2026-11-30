@@ -54,4 +54,14 @@ public sealed record SeriesWindowChannel(
 
     /// <summary>窗口内有限样本的最大值；没有有效样本时为 <see cref="float.NaN"/>。</summary>
     public float WindowMax { get; init; } = float.NaN;
+
+    /// <summary>
+    /// 该通道**最近一个有限样本**（与 <see cref="Values"/> 的窗口范围无关；没有有效样本时为 <see cref="float.NaN"/>）。
+    /// </summary>
+    /// <remarks>
+    /// 窗口统计（<see cref="WindowMin"/> / <see cref="WindowMax"/>）回答"这一段里是什么样"，
+    /// 本项回答"现在是多少"。两者刻意分开：把视图平移回看历史时，窗口统计跟着变，
+    /// 而"现在"仍应是实时值 —— 否则同一行会给出两个互相矛盾的时间点。
+    /// </remarks>
+    public float LatestValue { get; init; } = float.NaN;
 }

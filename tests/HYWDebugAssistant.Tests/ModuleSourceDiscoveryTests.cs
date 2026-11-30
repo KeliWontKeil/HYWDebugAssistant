@@ -126,6 +126,35 @@ public class ModuleSourceDiscoveryTests
         entry.PreviewImagePath.ShouldNotBeNull();
         File.Exists(entry.PreviewImagePath).ShouldBeTrue("包内 preview.png 应作为模块封面路径");
         Directory.Exists(Path.Combine(external, "alpha")).ShouldBeTrue("包应复制进默认外部目录");
+
+        // ---- 删除这个外部包：定义注销、目录移出扫描范围、回收站里留一份 ----
+        // 程序集在本进程里已经载入 ⇒ 运行期删不掉文件，只能改名/移动；文件由下次启动清空。
+
+        // 现场有一个实例时**拒绝删除**：删了它会让实例降级成占位实例。
+        fixture.Services.AddModule("alpha-1", "hyw/alpha").Succeeded.ShouldBeTrue();
+        fixture.Services.GetModuleUsage("hyw/alpha").InstanceCount.ShouldBe(1);
+
+        var blocked = fixture.Services.DeleteModulePackage("hyw/alpha");
+        blocked.Succeeded.ShouldBeFalse("现场还有实例时不能删包");
+        blocked.Failures.ShouldNotBeEmpty();
+        Directory.Exists(Path.Combine(external, "alpha")).ShouldBeTrue("被拒绝时包目录不得改动");
+
+        fixture.Services.RemoveModule("alpha-1").Succeeded.ShouldBeTrue();
+        fixture.Services.GetModuleUsage("hyw/alpha").IsInUse.ShouldBeFalse("实例已移除");
+
+        var deleted = fixture.Services.DeleteModulePackage("hyw/alpha");
+
+        deleted.Succeeded.ShouldBeTrue(string.Join("；", deleted.Failures));
+        fixture.Services.GetModuleCatalog().ShouldBeEmpty("删掉的定义要立刻从清单消失");
+        Directory.Exists(Path.Combine(external, "alpha")).ShouldBeFalse("包目录必须离开扫描范围");
+        Directory.GetDirectories(Path.Combine(external, "_trash"))
+            .ShouldHaveSingleItem("包目录应移进回收站，等下次启动清空");
+
+        // 再删一次：已经没有这个包了，给一句可读的原因、不抛。
+        fixture.Services.DeleteModulePackage("hyw/alpha").Succeeded.ShouldBeFalse();
+
+        // 清回收站清不掉（文件还被占着）时也不抛 —— 下次启动再试。
+        Should.NotThrow(() => RuntimeServices.PurgeDeletedModulePackages());
     }
 
     [Fact]
