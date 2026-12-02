@@ -152,6 +152,13 @@ public sealed class ApplicationSettings
     /// </summary>
     public bool AppTopmost { get; set; }
 
+    /// <summary>**首启动教程的进度**（是否走完 / 停在几步 / 内容版本）。</summary>
+    /// <remarks>
+    /// 教程本身不改框架状态，但它需要"只在新安装时出现一次"这个事实 —— 那是应用级偏好，
+    /// 与其他偏好同一处（`settings.json`）落盘，不另建文件。
+    /// </remarks>
+    public TutorialSettings Tutorial { get; set; } = new();
+
     /// <summary>
     /// **应用内快捷键绑定**：动作标识 → 绑定文本（如 <c>Ctrl+L</c>、<c>M</c>）。
     /// </summary>
@@ -197,6 +204,7 @@ public sealed class ApplicationSettings
         WorkspaceExitBehavior = WorkspaceExitBehavior,
         LogLevel = LogLevel,
         AppTopmost = AppTopmost,
+        Tutorial = Tutorial with { },
         Hotkeys = new Dictionary<string, string>(Hotkeys, StringComparer.Ordinal),
         TypeColors = new Dictionary<string, string>(TypeColors, StringComparer.Ordinal),
     };

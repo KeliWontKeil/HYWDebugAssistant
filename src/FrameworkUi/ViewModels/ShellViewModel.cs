@@ -161,7 +161,6 @@ public sealed partial class ShellViewModel : ViewModelBase, IHotkeyActions
 
     /// <summary>应用内快捷键服务（挂到本应用每一个窗口上）。</summary>
     public HotkeyService Hotkeys { get; }
-
     /// <summary>模块窗口集（模块区 = 一批独立窗口）。</summary>
     public ModuleWindowsViewModel Windows { get; }
 
@@ -545,6 +544,80 @@ public sealed partial class ShellViewModel : ViewModelBase, IHotkeyActions
 
     /// <summary>当前是否有模块（交互入口的模块数徽标显隐）。</summary>
     public bool HasModules => Windows.ModuleCount > 0;
+
+    /// <summary>
+    /// **是否需要弹首次启动教程**：本次启动是"全新安装"，且教程没走过（或内容版本变了）。
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item><b>为什么是普通属性而不是构造参数</b>：构造参数一改就是签名破坏（所有调用点与被测构造都要跟着动），
+    ///     而这条事实只在组合根有一处来源 —— 由组合根在装配时赋一次即可。</item>
+    ///   <item>它只影响"外壳显示后要不要起教程"，不影响任何框架行为；教程本身不读它。</item>
+    ///   <item>`FirstRun` 由组合根按设置加载结果给出（见 `CompositionRoot`）。</item>
+    /// </list>
+    /// </remarks>
+    public bool IsFirstRun { get; set; }
+
+    /// <summary>
+    /// **本次启动是否应当弹出教程**：条件见 <see cref="IsFirstRun"/> 与已保存的进度。
+    /// </summary>
+    public bool ShouldShowTutorial()
+    {
+        var tutorial = _query.GetSettings().Tutorial;
+        return !tutorial.Completed
+            || tutorial.Version != TutorialSettings.CurrentVersion;
+    }
+
+    /// <summary>
+    /// **记录教程进度**（走完 / 跳过 / 停在第几步）。教程结束后由外壳调用一次。
+    /// </summary>
+    /// <param name="completed">是否记为"已走完"。</param>
+    /// <param name="lastStep">停在第几步（0 起）。</param>
+    /// <remarks>
+    /// 整块覆盖写：教程进度只有一份事实，不做"部分合并"。写入失败不提示 —— 它不影响任何功能，
+    /// 最多是下次启动再多看一遍教程。
+    /// </remarks>
+    public void SaveTutorialProgress(bool completed, int lastStep)
+    {
+        var next = new TutorialSettings
+        {
+            Completed = completed,
+            LastStep = Math.Max(0, lastStep),
+            Version = TutorialSettings.CurrentVersion,
+        };
+
+        WriteTutorial(next);
+    }
+
+    /// <summary>
+    /// **只记"停在第几步"，不动"已走完"标记**（教程进行中每步变化时调用）。
+    /// </summary>
+    /// <param name="lastStep">当前步骤序号（0 起）。</param>
+    /// <remarks>
+    /// 不能复用 <see cref="SaveTutorialProgress"/>：重放教程时它会把"已走完"改成 false，
+    /// 于是中途关窗之后**每次启动都会再弹一次**（用户明明只是重放了一下）。
+    /// </remarks>
+    public void SaveTutorialStep(int lastStep)
+    {
+        var current = _query.GetSettings().Tutorial;
+        WriteTutorial(current with
+        {
+            LastStep = Math.Max(0, lastStep),
+            Version = TutorialSettings.CurrentVersion,
+        });
+    }
+
+    private void WriteTutorial(TutorialSettings next)
+    {
+        var settings = _query.GetSettings();
+        if (settings.Tutorial == next)
+        {
+            return;
+        }
+
+        settings.Tutorial = next;
+        _ = _command.UpdateSettings(settings);
+    }
 
     /// <summary>徽标悬停说明（只描述未读错误；警告/信息不参与角标）。</summary>
     public string IssueBadgeToolTip => UnreadErrorIssueCount > 0

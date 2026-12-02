@@ -123,7 +123,7 @@ internal static class CompositionRoot
         progress?.Invoke(StartupStage.Settings);
 
         var settings = provider.GetRequiredService<SettingsService>();
-        _ = settings.Load();   // 损坏 → 默认值 + Issue，**不阻断启动**
+        var settingsOutcome = settings.Load();   // 损坏 → 默认值 + Issue，**不阻断启动**
 
         // 模块来源根：**内置包目录排首位**（不可移除、不出现在「来源目录」可编辑列表里），
         // 其后是用户配置的根列表。
@@ -157,6 +157,12 @@ internal static class CompositionRoot
                 failed,
                 string.Join("；", roots))));
 
-        return (provider.GetRequiredService<ShellViewModel>(), provider);
+        // **首次启动**的唯一判定口径：设置文件原本不存在（`DefaultsCreated`）。
+        // 文件损坏（`DefaultsAfterFailure`）**不算**首次启动 —— 那是"用户的设置读不出来"，
+        // 不是"新装"，此时弹一整套教程反而不合适。
+        var shell = provider.GetRequiredService<ShellViewModel>();
+        shell.IsFirstRun = settingsOutcome == SettingsLoadOutcome.DefaultsCreated;
+
+        return (shell, provider);
     }
 }

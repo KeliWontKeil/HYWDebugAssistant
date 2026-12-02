@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HYWDebugAssistant.Core.Api;
 using HYWDebugAssistant.FrameworkUi.ViewModels;
@@ -31,6 +32,10 @@ public partial class MainWindow : Window, IExitPrompt, IExitSaver, IExitPolicy
     private string? _lastGeometryAspect;
     private bool _lastGeometryFixed;
     private bool _preparedForShow;
+
+    /// <summary>教程的串联器（未启动时为空）。</summary>
+    private TutorialCoordinator? _tutorial;
+
 
     /// <summary>创建外壳窗口。</summary>
     public MainWindow()
@@ -91,9 +96,21 @@ public partial class MainWindow : Window, IExitPrompt, IExitSaver, IExitPolicy
             Shell?.Refresh();
             UiFrameClock.Subscribe(OnRefreshTick);
             WindowManager?.SyncAll();
+
+            // **首次启动教程放在最后**：外壳已可见、工作区（含恢复的模块窗口）已经恢复，
+            // 教程的"洞"才有可指向的真实窗口。投递到 Background 是为了不在这条事件链里开新顶层窗。
+            if (Shell?.IsFirstRun == true && Shell.ShouldShowTutorial())
+            {
+                Dispatcher.UIThread.Post(() => StartTutorial(resume: true), DispatcherPriority.Background);
+            }
         };
 
-        Closed += (_, _) => UiFrameClock.Unsubscribe(OnRefreshTick);
+        Closed += (_, _) =>
+        {
+            UiFrameClock.Unsubscribe(OnRefreshTick);
+            _tutorial?.Shutdown();
+            _tutorial = null;
+        };
         Closing += OnClosing;
         DataContextChanged += (_, _) => Hook();
 
@@ -102,7 +119,11 @@ public partial class MainWindow : Window, IExitPrompt, IExitSaver, IExitPolicy
 
     }
 
-    private void OnRefreshTick() => Shell?.Refresh();
+    private void OnRefreshTick()
+    {
+        Shell?.Refresh();
+        _tutorial?.Tick();
+    }
 
     /// <summary>
     /// 关闭外壳：交给 <see cref="ExitCoordinator"/> 的单一出口（先决定、再关模块窗、最后放行本窗）。
@@ -483,21 +504,141 @@ public partial class MainWindow : Window, IExitPrompt, IExitSaver, IExitPolicy
     // ---------------------------------------------------------------- 文件
     private void OnExit(object? sender, RoutedEventArgs e) => _ = ExitCoordinator?.RequestAsync();
 
-    private void OnShowHotkeys(object? sender, RoutedEventArgs e)
-    {
-        // **快捷键清单不写死**：按当前生效的绑定生成（改过设置后这里跟着变）。
-        var list = Shell?.Hotkeys.HelpText ?? string.Empty;
+    /// <summary>侧栏问号：重新播放教程（不写"已走完"，只是这一次再看一遍）。</summary>
+    private void OnStartTutorial(object? sender, RoutedEventArgs e) => StartTutorial(resume: false);
 
-        _ = ShowMessageAsync(
-            Loc("shell.help.hotkeys.title"),
-            Loc("hotkey.help.scope") + Environment.NewLine + Environment.NewLine
-                + list + Environment.NewLine + Environment.NewLine
-                + Loc("shell.help.hotkeys.tips"));
+    /// <summary>
+    /// **启动教程**（首次启动自动、或点侧栏问号手动）。
+    /// </summary>
+    /// <param name="resume">是否从上次停下的那一步继续（只有"首次启动自动"才这样）。</param>
+    /// <remarks>
+    /// 教程的一切都收敛在 <see cref="TutorialCoordinator"/> 里：这里只提供"外壳"与"目标解析"两个能力。
+    /// 已有一个在跑就忽略（重复点击不叠两套玻璃）。
+    /// <para>
+    /// **重放从欢迎页起**：续播是给"被打断的首次教程"用的；用户主动点问号时希望从头看一遍，
+    /// 而"从头"也意味着他没打算接着上次的进度。
+    /// </para>
+    /// </remarks>
+    private void StartTutorial(bool resume)
+    {
+        if (Shell is not { } shell)
+        {
+            return;
+        }
+
+        // **串联器只建一次，所以"是否续播"不能捕获进它的委托**：捕获会在第一次创建时定格，
+        // 之后的重放仍按"续播"记进度（把"已走完"写回 false）。第二参数由串联器每次传入。
+        _tutorial ??= new TutorialCoordinator(
+            () => shell.Windows.ModuleCount,
+            this,
+            CollectTutorialWindows,
+            ResolveTutorialTarget,
+            end => shell.SaveTutorialProgress(end.Completed, end.LastStep),
+            EnterTutorialStep);
+
+        _tutorial.Start(
+            resume ? shell.GetCommittedSettings().Tutorial.LastStep : 0,
+            resume);
     }
 
-    private void OnShowAbout(object? sender, RoutedEventArgs e) => _ = ShowMessageAsync(
-        Loc("shell.help.about.title"),
-        Loc("shell.help.about.body"));
+    /// <summary>
+    /// **玻璃的覆盖范围 = 本应用全部窗口**：外壳、模块窗口与弹窗。
+    /// </summary>
+    /// <remarks>
+    /// 只取窗口组里的窗口（它们都是本应用的顶层窗口），不把桌面或别的程序算进来 ——
+    /// 教程与那些窗口无关，盖住它们既没必要，也会挡住用户正在看的别的东西。
+    /// </remarks>
+    private List<Window> CollectTutorialWindows()
+    {
+        var windows = new List<Window> { this };
+
+        if (WindowManager is { } manager)
+        {
+            windows.AddRange(manager.WindowGroup.Windows);
+        }
+
+        return windows;
+    }
+
+    /// <summary>
+    /// **进入某一步时把界面切成该步需要的样子**，并记下"停在第几步"。
+    /// </summary>
+    /// <param name="step">刚进入的步骤。</param>
+    /// <param name="resume">本次是否"续播首次教程"（只有它才记进度）。</param>
+    /// <remarks>
+    /// 这里只调**用户也能点的入口**（`ShowPage`）——教程不拥有一套自己的界面控制权。
+    /// "切页"必须在算洞之前完成，否则洞会指向一个此刻不可见的区域。
+    /// <para>
+    /// 进度只在**首次启动的续播**里记：重放是"再看一遍"，它不该改写"已走完"，
+    /// 也不该把"中断续播"的起点改掉（那会让重放中途关窗后，下次启动从不该停的地方开始）。
+    /// </para>
+    /// </remarks>
+    private void EnterTutorialStep(TutorialStep step, bool resume)
+    {
+        if (Shell is not { } shell)
+        {
+            return;
+        }
+
+        if (step.Kind == TutorialStepKind.Spotlight
+            && step.Target?.Key == TutorialTarget.CatalogArea
+            && !shell.IsCatalogPage)
+        {
+            shell.ShowPageCommand.Execute(ShellPages.Catalog);
+        }
+
+        if (!resume)
+        {
+            return;
+        }
+
+        var index = -1;
+        for (var i = 0; i < TutorialSession.Steps.Count; i++)
+        {
+            if (string.Equals(TutorialSession.Steps[i].Id, step.Id, StringComparison.Ordinal))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index >= 0)
+        {
+            shell.SaveTutorialStep(index);
+        }
+    }
+
+    /// <summary>
+    /// **教程目标 → 屏幕物理像素矩形**：教程只认"模块清单区域"。
+    /// </summary>
+    /// <returns>屏幕物理像素矩形；当前不在模块清单页、或取不到几何时返回 null（教程不挖洞）。</returns>
+    /// <remarks>
+    /// 只在**本窗口**里解视觉树：教程的目标是外壳自己的区域，不需要认识模块窗口。
+    /// 池化/隐藏状态下取不到 ⇒ 返回 null，由教程退化为"不挖洞、只能点下一步"。
+    /// </remarks>
+    private PixelRect? ResolveTutorialTarget()
+    {
+        if (Shell?.IsCatalogPage != true || !CatalogPageHost.IsVisible)
+        {
+            return null;
+        }
+
+        var topLeft = CatalogPageHost.PointToScreen(default);
+        var scale = RenderScaling > 0 ? RenderScaling : 1.0;
+        var width = CatalogPageHost.Bounds.Width * scale;
+        var height = CatalogPageHost.Bounds.Height * scale;
+
+        if (width < 8 || height < 8)
+        {
+            return null;
+        }
+
+        return new PixelRect(
+            topLeft.X,
+            topLeft.Y,
+            (int)Math.Round(width),
+            (int)Math.Round(height));
+    }
 
     /// <summary>取一条本程序集文本表里的文案。</summary>
     /// <param name="key">键。</param>

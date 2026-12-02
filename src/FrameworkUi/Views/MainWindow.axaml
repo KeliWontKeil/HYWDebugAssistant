@@ -183,7 +183,8 @@
                         <uc:Glyph Classes="icon" Icon="{x:Static uc:ShellIcons.Settings}" />
                     </Button>
 
-                    <Button Classes="rail" Click="OnShowAbout" ToolTip.Tip="{loc:Tr shell.rail.about.tip}">
+                    <Button Name="TutorialButton" Classes="rail"
+                            Click="OnStartTutorial" ToolTip.Tip="{loc:Tr shell.rail.tutorial.tip}">
                         <uc:Glyph Classes="icon" Icon="{x:Static uc:ShellIcons.Help}" />
                     </Button>
                 </StackPanel>
@@ -238,7 +239,7 @@
 
         <!-- ==================== B 区：侧边界面 ==================== -->
         <!-- 用 Panel 包一层：可见性绑到**外壳视图模型**，而视图自身的 DataContext 另行指定 -->
-        <Panel Grid.Row="0" Grid.Column="1" IsVisible="{Binding IsCatalogPage}">
+        <Panel Name="CatalogPageHost" Grid.Row="0" Grid.Column="1" IsVisible="{Binding IsCatalogPage}">
             <views:ModuleCatalogView DataContext="{Binding Catalog}" />
         </Panel>
 

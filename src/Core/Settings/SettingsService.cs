@@ -591,8 +591,39 @@ public sealed class SettingsService
         // 窗口：应用整体置顶（界面可即时切换；必须落盘，否则重启回 false）
         settings.AppTopmost = ReadBool(root, "appTopmost", settings.AppTopmost);
 
+        // 窗口：应用级设置项之外**只有一个窗口行为**（退出策略由 `WorkspaceExitBehavior` 给），
+        // 教程进度是"界面偏好"而不是"窗口行为"，故与 `appTopmost` 平级写在根上的一组键里。
+        settings.Tutorial = ReadTutorial(root);
+
         return settings;
     }
+
+    /// <summary>读教程进度块；缺失即默认值。</summary>
+    /// <param name="root">设置文件根对象。</param>
+    /// <remarks>整块缺失（旧文件）不会产生 Issue：默认值就是"没走过"。</remarks>
+    private static TutorialSettings ReadTutorial(JsonObject root)
+    {
+        var defaults = new TutorialSettings();
+        var block = root.TryGetPropertyValue("tutorial", out var node) && node is JsonObject nested
+            ? nested
+            : new JsonObject();
+
+        return defaults with
+        {
+            Completed = ReadBool(block, "completed", defaults.Completed),
+            LastStep = ReadInt(block, "lastStep", defaults.LastStep),
+            Version = ReadInt(block, "version", defaults.Version),
+        };
+    }
+
+    /// <summary>写教程进度块。</summary>
+    /// <param name="tutorial">进度。</param>
+    private static JsonObject WriteTutorial(TutorialSettings tutorial) => new()
+    {
+        ["completed"] = tutorial.Completed,
+        ["lastStep"] = tutorial.LastStep,
+        ["version"] = tutorial.Version,
+    };
 
     /// <summary>
     /// 读**数据面块**：`flow { queueCapacity, dropPolicy, stopTimeoutSeconds, hintDepth,
@@ -700,6 +731,7 @@ public sealed class SettingsService
 
         root["showInfoOverlay"] = settings.ShowInfoOverlay;
         root["appTopmost"] = settings.AppTopmost;
+        root["tutorial"] = WriteTutorial(settings.Tutorial);
 
         // **外观块**（`appearance { theme, systemLightScheme, systemDarkScheme, seeded[], fonts{ui,data} }`）：
         // 写新形状，并把**全部旧外观键**删掉 —— 留着会出现"两个来源"，下次读到时又得判谁优先。
