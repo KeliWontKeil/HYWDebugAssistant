@@ -15,6 +15,10 @@ namespace HYWDebugAssistant.Hosting.Packages;
 /// <param name="DefinitionAttribute">代码级声明（<c>[ModuleDefinition]</c>）。</param>
 /// <param name="PortSpecs">视图 XAML 声明的端口（空 = 使用 C# `DeclarePort` 兼容路径）。</param>
 /// <param name="ValueInitials">视图 XAML 声明的值初值。</param>
+/// <param name="Tutorial">模块自带的思索教程（<see langword="null"/> = 没有教程）。</param>
+/// <param name="TutorialWarning">
+/// 教程清单**读到了但用不了**的原因（坏 JSON / 版本不认识 / 无有效页）；正常为空。
+/// </param>
 public sealed record ModulePackage(
     ModuleManifest Manifest,
     ModuleId Id,
@@ -23,7 +27,9 @@ public sealed record ModulePackage(
     Type EntryType,
     ModuleDefinitionAttribute DefinitionAttribute,
     IReadOnlyList<PortDeclarationSpec> PortSpecs,
-    IReadOnlyList<ValueInitialSpec> ValueInitials);
+    IReadOnlyList<ValueInitialSpec> ValueInitials,
+    ModuleTutorial? Tutorial = null,
+    string? TutorialWarning = null);
 
 /// <summary>
 /// 包加载结果：**失败是正常结果**（返回原因，不抛异常）——失败只影响该包，不影响既有运行。

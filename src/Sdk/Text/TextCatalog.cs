@@ -7,7 +7,7 @@ using HYWDebugAssistant.Sdk.Resources;
 namespace HYWDebugAssistant.Sdk.Text;
 
 /// <summary>
-/// **界面文本表**：按 `resources/i18n/&lt;程序集简名&gt;/` 下的数据文件解析并缓存文案；
+/// **界面文本表**：按 `resources/&lt;kind&gt;/&lt;程序集简名&gt;/` 下的数据文件解析并缓存文案；
 /// 当前语言 + 回退链 + 缺失可见。
 /// </summary>
 /// <remarks>
@@ -16,6 +16,9 @@ namespace HYWDebugAssistant.Sdk.Text;
 ///     统一解析（与图标表同构的两级投递：框架资源根、程序集旁）。基础表 <c>&lt;culture&gt;.json</c>，
 ///     可选分片 <c>&lt;culture&gt;.&lt;area&gt;.json</c>；同一目录里**基础表排在最前**，其余按文件名序合并，
 ///     **先者胜**（分片出现重复键 ⇒ 该分片整份跳过并报诊断）；</item>
+///   <item><b>类别是可换的</b>：默认读 <see cref="ResourceKinds.Text"/>（界面文案），
+///     <see cref="GetFrom"/> / <see cref="TryGetFrom"/> 允许读别的类别（如思索教程自己的表）。
+///     换类别只换**根**，解析规则一模一样 —— 一类文字有一套自己的表，不该挤进界面文案表去；</item>
 ///   <item><b>根解析（惰性一次）</b>：<see cref="UseRoot"/> → <c>&lt;AppContext.BaseDirectory&gt;/resources/i18n</c> →
 ///     从 BaseDirectory 向上找到含 <c>HYWDebugAssistant.slnx</c> 的仓库根 + <c>resources/i18n</c> → 找不到任何表；</item>
 ///   <item><b>模块无需注册目录</b>：包内文本就在实现程序集旁的 `i18n/&lt;程序集简名&gt;/`，
@@ -38,11 +41,11 @@ public static class TextCatalog
     private const string MissingRight = "\u27E7";
 
 
-    /// <summary>已解析的表缓存；键里的代号随根变更递增（旧根下迟到的加载不会污染新根）。</summary>
-    private static readonly ConcurrentDictionary<(string Owner, string Language, int Generation), IReadOnlyDictionary<string, string>> _tables = new();
+    /// <summary>已解析的表缓存；键里的类别决定"表住在哪棵树"，代号随根变更递增（旧根下迟到的加载不会污染新根）。</summary>
+    private static readonly ConcurrentDictionary<(string Kind, string Owner, string Language, int Generation), IReadOnlyDictionary<string, string>> _tables = new();
 
-    /// <summary>已经报过"整张表目录缺失"的拥有者（每个拥有者每个代号一次；根变更后代号变了自然再报）。</summary>
-    private static readonly ConcurrentDictionary<(string Owner, int Generation), bool> _missingDirectories = new();
+    /// <summary>已经报过"整张表目录缺失"的拥有者（每个类别每个拥有者每个代号一次；根变更后代号变了自然再报）。</summary>
+    private static readonly ConcurrentDictionary<(string Kind, string Owner, int Generation), bool> _missingDirectories = new();
 
     private static readonly object _gate = new();
 
@@ -178,14 +181,44 @@ public static class TextCatalog
     /// <param name="key">键。</param>
     /// <param name="text">命中的文案（未命中 ⇒ 空串）。</param>
     /// <returns>是否命中。</returns>
-    public static bool TryGet(Assembly owner, string key, out string text)
+    public static bool TryGet(Assembly owner, string key, out string text) =>
+        TryGetFrom(ResourceKinds.Text, owner, key, out text);
+
+    /// <summary>
+    /// 从**指定类别**的表里取一条文案（缺失 ⇒ 可见缺失标记）。
+    /// </summary>
+    /// <param name="kind">表住在哪棵树（见 <see cref="ResourceKinds"/>；默认界面文本是 <see cref="ResourceKinds.Text"/>）。</param>
+    /// <param name="owner">表的拥有者程序集。</param>
+    /// <param name="key">键（<c>area.group.element.role</c>）。</param>
+    /// <remarks>
+    /// 只有"这段文字住在另一棵树"时才用本入口（例如思索教程的正文住在 <see cref="ResourceKinds.Tutorial"/>）：
+    /// 解析规则与默认入口完全一致（回退链、坏文件降级、缺表诊断都复用），区别只是**换了个根**。
+    /// 用不同的方法名而不是重载，是为了让调用点一眼看出"这里读的不是界面文案"。
+    /// </remarks>
+    public static string GetFrom(string kind, Assembly owner, string key)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        return TryGetFrom(kind, owner, key, out var text) ? text : Missing(key);
+    }
+
+    /// <summary>尝试从**指定类别**的表里取一条文案。</summary>
+    /// <param name="kind">表住在哪棵树。</param>
+    /// <param name="owner">表的拥有者程序集。</param>
+    /// <param name="key">键。</param>
+    /// <param name="text">命中的文案（未命中 ⇒ 空串）。</param>
+    /// <returns>是否命中。</returns>
+    public static bool TryGetFrom(string kind, Assembly owner, string key, out string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
         foreach (var language in FallbackChain(_uiCulture))
         {
-            if (GetTable(owner, language).TryGetValue(key, out var value))
+            if (GetTable(kind, owner, language).TryGetValue(key, out var value))
             {
                 text = value;
                 return true;
@@ -360,7 +393,7 @@ public static class TextCatalog
 
     // ---------------------------------------------------------------- 表加载
 
-    private static IReadOnlyDictionary<string, string> GetTable(Assembly owner, string language)
+    private static IReadOnlyDictionary<string, string> GetTable(string kind, Assembly owner, string language)
     {
         var ownerName = owner.GetName().Name;
         if (string.IsNullOrEmpty(ownerName))
@@ -368,27 +401,30 @@ public static class TextCatalog
             return EmptyTable;
         }
 
-        var generation = ResourceLayout.Generation(ResourceKinds.Text);
-        return _tables.GetOrAdd((ownerName, language, generation), key => LoadTable(owner, key.Language));
+        var generation = ResourceLayout.Generation(kind);
+        return _tables.GetOrAdd(
+            (kind, ownerName, language, generation),
+            key => LoadTable(key.Kind, owner, key.Language));
     }
 
     private static readonly IReadOnlyDictionary<string, string> EmptyTable =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
-    /// <summary>合并某个拥有者某个语言的全部表文件（基础表 + 分片，先者胜）。</summary>
+    /// <summary>合并某个类别下某个拥有者某个语言的全部表文件（基础表 + 分片，先者胜）。</summary>
+    /// <param name="kind">表住在哪棵树（见 <see cref="ResourceKinds"/>）。</param>
     /// <param name="owner">拥有者程序集（表目录由简名决定）。</param>
     /// <param name="language">语言标识。</param>
-    private static Dictionary<string, string> LoadTable(Assembly owner, string language)
+    private static Dictionary<string, string> LoadTable(string kind, Assembly owner, string language)
     {
         var table = new Dictionary<string, string>(StringComparer.Ordinal);
         var ownerName = owner.GetName().Name ?? string.Empty;
 
-        var directory = ResourceLayout.Directory(ResourceKinds.Text, owner);
+        var directory = ResourceLayout.Directory(kind, owner);
         if (directory is null)
         {
             // 整张表缺失：**每个拥有者报一次**（否则界面满屏 ⟦key⟧ 却没有原因）。
             // 缺键不走这里：标记已经可见，构建期由审计拦。
-            ReportMissingDirectory(ownerName, ExpectedDirectory(owner, ownerName));
+            ReportMissingDirectory(kind, ownerName, ExpectedDirectory(kind, owner, ownerName));
             return table;
         }
 
@@ -431,11 +467,12 @@ public static class TextCatalog
     }
 
     /// <summary>两级都找不到时的"期望目录"（用于诊断定位）。</summary>
+    /// <param name="kind">表住在哪棵树。</param>
     /// <param name="owner">拥有者程序集。</param>
     /// <param name="ownerName">拥有者简名。</param>
-    private static string ExpectedDirectory(Assembly owner, string ownerName)
+    private static string ExpectedDirectory(string kind, Assembly owner, string ownerName)
     {
-        if (ResourceLayout.Root(ResourceKinds.Text) is { } root)
+        if (ResourceLayout.Root(kind) is { } root)
         {
             return Path.Combine(root, ownerName);
         }
@@ -443,25 +480,26 @@ public static class TextCatalog
         if (owner.Location is { Length: > 0 } location
             && Path.GetDirectoryName(location) is { Length: > 0 } assemblyDirectory)
         {
-            return Path.Combine(assemblyDirectory, ResourceKinds.Text, ownerName);
+            return Path.Combine(assemblyDirectory, kind, ownerName);
         }
 
         return Path.Combine("<resources-root unresolved>", ownerName);
     }
 
     /// <summary>报告"拥有者的整张表目录不存在"（每个拥有者每个代号一次）。</summary>
+    /// <param name="kind">表住在哪棵树。</param>
     /// <param name="owner">拥有者（程序集简名）。</param>
     /// <param name="expected">期望目录（两级候选里优先展示的那个）。</param>
-    private static void ReportMissingDirectory(string owner, string expected)
+    private static void ReportMissingDirectory(string kind, string owner, string expected)
     {
-        var key = (owner, ResourceLayout.Generation(ResourceKinds.Text));
+        var key = (kind, owner, ResourceLayout.Generation(kind));
         if (!_missingDirectories.TryAdd(key, true))
         {
             return;
         }
 
         Diagnostics?.Invoke(
-            $"文本表目录缺失：拥有者 {owner}；期望目录 {expected}（该拥有者的键显示 ⟦key⟧）");
+            $"文本表目录缺失：类别 {kind}，拥有者 {owner}；期望目录 {expected}（该拥有者的键显示 ⟦key⟧）");
     }
 
     /// <summary>读一份表文件并校验形状；失败给出**可行动**的原因（调用方负责报诊断）。</summary>

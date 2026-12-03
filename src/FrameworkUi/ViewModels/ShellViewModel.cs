@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using Avalonia.Input;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -108,6 +109,9 @@ public sealed partial class ShellViewModel : ViewModelBase, IHotkeyActions
         };
         Catalog = new ModuleCatalogViewModel(query, command);
         Catalog.RestartRequested += (_, _) => RestartRequested?.Invoke(this, EventArgs.Empty);
+
+        // 思索引号键被用户绑成动作时不提供"按住"入口：手势与动作不能抢同一个键。
+        Catalog.PonderKeyAvailable = () => !Hotkeys.Claims(Key.W);
         Issues = new IssuesPanelViewModel(query, command);
         Settings = new SettingsPanelViewModel(query, command);
         Topology = new TopologyViewModel(query);

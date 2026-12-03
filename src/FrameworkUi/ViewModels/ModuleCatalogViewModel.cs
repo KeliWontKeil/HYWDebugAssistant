@@ -33,6 +33,7 @@ internal static class CatalogText
 /// <param name="IsExternal">是否来自默认目录下的外部导入区（`modules\external`）。</param>
 /// <param name="PreviewImage">预览图（无图 ⇒ 占位字形）。</param>
 /// <param name="TypeRing">预览图块的类型色外圈（无类型的模块为 <see langword="null"/>）。</param>
+/// <param name="HasTutorial">该模块是否自带思索教程（决定悬停卡上要不要给出"按住"入口）。</param>
 public sealed record ModuleCatalogRowViewModel(
     string ModuleId,
     string DisplayName,
@@ -43,7 +44,8 @@ public sealed record ModuleCatalogRowViewModel(
     string CategoryKey = ModuleCategories.Other,
     bool IsExternal = false,
     Bitmap? PreviewImage = null,
-    TypeRingViewModel? TypeRing = null)
+    TypeRingViewModel? TypeRing = null,
+    bool HasTutorial = false)
 {
     /// <summary>整行悬停提示：标题 + 换行 + 描述（描述为空就只标题）。</summary>
     /// <remarks>条目根 `Grid` 有透明背景 ⇒ 整行任意位置都能出提示，而不是只有压在文字上。</remarks>
@@ -62,6 +64,17 @@ public sealed record ModuleCatalogRowViewModel(
                 : text;
         }
     }
+
+    /// <summary>
+    /// 悬停卡末尾的**手势提示**（没有教程 / 该键被快捷键占用 ⇒ 空串，整行不显示）。
+    /// </summary>
+    /// <param name="keyAvailable">思索引号键当前是否可用（被用户绑成动作时为假）。</param>
+    /// <remarks>
+    /// 提示了却按不出来比不提示更糟 —— 因此"有没有教程"与"键能不能用"两个条件都在这里判，
+    /// 界面只按空/非空决定显示。
+    /// </remarks>
+    public string HoldHint(bool keyAvailable) =>
+        HasTutorial && keyAvailable ? CatalogText.Get("catalog.ponder.hold") : string.Empty;
 
     /// <summary>来源标注（内置/外部；需要重启时并入同一行，保持列表行高一致）。</summary>
     public string OriginNotice =>
@@ -110,6 +123,9 @@ public sealed record ModuleCatalogListItem(
 
     /// <summary>整行悬停提示。</summary>
     public string TooltipText => Entry?.TooltipText ?? Header ?? string.Empty;
+
+    /// <summary>该行是否自带思索教程（标题行恒为假）。</summary>
+    public bool HasTutorial => Entry?.HasTutorial ?? false;
 }
 
 /// <summary>
@@ -275,6 +291,18 @@ public sealed partial class ModuleCatalogViewModel : ViewModelBase
     /// <summary>可用模块目录（**已按分类 + 搜索过滤**；标题行与模块行是独立列表项）。</summary>
     public ObservableCollection<ModuleCatalogListItem> Catalog { get; } = [];
 
+    /// <summary>
+    /// **思索引号键当前是否可用**（`null` = 视为可用）。
+    /// </summary>
+    /// <remarks>
+    /// 由外壳注入"这个键有没有被用户绑成快捷键"的判据：占用时不提供"按住"入口，
+    /// 否则按住期间会同时触发那个动作。视图模型不自己读快捷键表（它拿不到绑定状态）。
+    /// </remarks>
+    public Func<bool>? PonderKeyAvailable { get; set; }
+
+    /// <summary>思索引号键现在能不能用（未注入判据 ⇒ 可用）。</summary>
+    public bool IsPonderKeyAvailable => PonderKeyAvailable?.Invoke() ?? true;
+
     /// <summary>分类按钮（横向；图标 + 悬停说明）。</summary>
     public ObservableCollection<ModuleCategoryViewModel> Categories { get; } = [];
 
@@ -402,6 +430,17 @@ public sealed partial class ModuleCatalogViewModel : ViewModelBase
 
     /// <summary>选中的可用模块（标题行 / 未选择时为 <see langword="null"/>）。</summary>
     public ModuleCatalogRowViewModel? SelectedCatalogEntry => _selectedCatalogItem?.Entry;
+
+    /// <summary>取一个模块的思索教程（无教程 / 读不出 ⇒ <see langword="null"/>）。</summary>
+    /// <param name="moduleId">模块标识字面量。</param>
+    /// <remarks>只做转发：教程怎么读、语言怎么解析都由查询面决定，界面不参与。</remarks>
+    public ModuleTutorialView? GetTutorial(string moduleId) => _query.GetModuleTutorial(moduleId);
+
+    /// <summary>取思索教程某一页的图片字节（无图 ⇒ <see langword="null"/>）。</summary>
+    /// <param name="moduleId">模块标识字面量。</param>
+    /// <param name="pageIndex">页序号（0 起）。</param>
+    public byte[]? GetTutorialImage(string moduleId, int pageIndex) =>
+        _query.TryGetModuleTutorialImage(moduleId, pageIndex, out var image) ? image : null;
 
     /// <summary>
     /// 选中的模块包能不能删：**只有外部包能删**（内置包随产品发布，删掉与发布记录对不上）。
@@ -719,7 +758,8 @@ public sealed partial class ModuleCatalogViewModel : ViewModelBase
                 ModuleCategories.FromTags(entry.Tags),
                 entry.IsExternal,
                 PreviewImageStore.Load(entry.PreviewImagePath),
-                CreateTypeRing(entry.TypeKeys)))
+                CreateTypeRing(entry.TypeKeys),
+                entry.HasTutorial))
             .ToList();
 
         // 全量保存 + 分类计数 + 应用"分类 + 搜索"过滤（列表用增量同步，避免每帧重建 → 闪烁）

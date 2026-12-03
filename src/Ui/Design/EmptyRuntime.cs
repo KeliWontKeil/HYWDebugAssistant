@@ -168,7 +168,7 @@ public sealed class EmptyRuntime : IRuntimeQuery, IRuntimeCommand
     /// </remarks>
     public IReadOnlyList<ModuleCatalogEntryView> GetModuleCatalog() =>
     [
-        new("hyw/text-sender", "文本发送器", "发送一串文本；单次点击 + 连续发送（开关 + 间隔）", "Network", "modules/text-sender", false, ["text", "sender"], TypeKeys: ["RawBytes"]),
+        new("hyw/text-sender", "文本发送器", "发送一串文本；单次点击 + 连续发送（开关 + 间隔）", "Network", "modules/text-sender", false, ["text", "sender"], TypeKeys: ["RawBytes"], HasTutorial: true),
         new("hyw/hex-sender", "HEX 发送器", "把一串十六进制文本解析成字节发出去", "Network", "modules/hex-sender", false, ["hex", "sender"], TypeKeys: ["RawBytes"]),
         new("hyw/data-monitor", "数据显示器", "把收到的字节显示出来（文本 / 十六进制）；可暂停、换行、加时间戳、清空、保存 .txt", "None", "modules/data-monitor", false, ["monitor", "display"], TypeKeys: ["RawBytes"]),
         new("hyw/raw-to-waveform", "原始波形转换器", "把字节流整形成波形帧（两种类型：入口字节、出口波形）", "Network", "modules/raw-to-waveform", false, ["converter", "waveform", "protocol"], TypeKeys: ["RawBytes", "WaveformFrame"]),
@@ -249,6 +249,30 @@ public sealed class EmptyRuntime : IRuntimeQuery, IRuntimeCommand
     public bool TryGetThemeWallpaper(string themeId, out byte[]? png)
     {
         png = null;
+        return false;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 设计时样例：一条三页的"思索"教程，给**有教程的模块行**演示入口与阅读窗的样子。
+    /// 图片恒失败（设计器不该依赖包内文件），因此样例页都是有字无图的那一种形态。
+    /// </remarks>
+    public ModuleTutorialView? GetModuleTutorial(string moduleIdLiteral) =>
+        moduleIdLiteral == "hyw/text-sender"
+            ? new ModuleTutorialView(
+                moduleIdLiteral,
+                "文本发送器",
+                [
+                    new(0, "它做什么", "把一串文本编码成字节，从发送口送出去。", HasImage: false),
+                    new(1, "窗口里有什么", "打开开关、发送按钮、计数与最近一次发送的内容。", HasImage: false),
+                    new(2, "基础特性", "可单次发送，也可按固定间隔连续发送。", HasImage: false),
+                ])
+            : null;
+
+    /// <inheritdoc />
+    public bool TryGetModuleTutorialImage(string moduleIdLiteral, int pageIndex, out byte[]? image)
+    {
+        image = null;
         return false;
     }
 

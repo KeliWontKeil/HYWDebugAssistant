@@ -3,6 +3,6 @@
   "entryAssembly": "HYWDebugAssistant.Modules.Serial.dll",
   "entryType": "HYWDebugAssistant.Modules.Serial.SerialModule",
   "dependsOn": [],
-  "resources": ["resources/i18n", "resources/icons"]
+  "resources": ["resources/i18n", "resources/icons", "resources/tutorial"]
 }
 

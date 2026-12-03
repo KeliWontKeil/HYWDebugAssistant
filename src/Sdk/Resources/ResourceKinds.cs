@@ -14,4 +14,14 @@ public static class ResourceKinds
 
     /// <summary>界面图标：`&lt;拥有者&gt;/icons.json`（键 → 相对路径的 `.svg`）。</summary>
     public const string Icons = "icons";
+
+    /// <summary>
+    /// 模块**思索教程**：`&lt;拥有者&gt;/tutorial.json` + 同目录图片。
+    /// </summary>
+    /// <remarks>
+    /// 与文本表、图标表不同，**框架根下没有这一棵树**：思索教程是模块自带的内容，
+    /// 只有模块包里的 `resources/tutorial/` 会出现它。框架只读、只解释它的清单，
+    /// 不解释图片的格式与观感。
+    /// </remarks>
+    public const string Tutorial = "tutorial";
 }

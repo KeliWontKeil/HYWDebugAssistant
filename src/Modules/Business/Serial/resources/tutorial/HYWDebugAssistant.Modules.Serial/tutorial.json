@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "pages": [
+    {
+      "title": "tutorial.page1.title",
+      "body": "tutorial.page1.body",
+      "image": "role.png"
+    },
+    {
+      "title": "tutorial.page2.title",
+      "body": "tutorial.page2.body",
+      "image": "inside.png"
+    },
+    {
+      "title": "tutorial.page3.title",
+      "body": "tutorial.page3.body"
+    }
+  ]
+}

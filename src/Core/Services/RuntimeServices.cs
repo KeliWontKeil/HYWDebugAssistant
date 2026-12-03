@@ -46,6 +46,9 @@ public sealed class RuntimeServices : IRuntimeQuery, IRuntimeCommand
     /// <summary>模块标识字面量 → 装入它的来源根与包目录（诊断用）。</summary>
     private readonly Dictionary<string, ModulePackageOrigin> _modulePackages = new(StringComparer.Ordinal);
 
+    /// <summary>思索教程的读取（页结构来自定义、文案来自模块表、图片来自包目录）。</summary>
+    private readonly ModuleTutorialSource _tutorials;
+
     /// <summary>绑定的速率计（键 = 绑定身份键）——**框架侧唯一的速率口径来源**。</summary>
     private readonly Dictionary<string, BindingRateMeters> _rateMeters = new(StringComparer.Ordinal);
 
@@ -130,6 +133,10 @@ public sealed class RuntimeServices : IRuntimeQuery, IRuntimeCommand
         _settings = settings ?? new SettingsService(runtime, StoragePaths.SettingsFile);
         _installer = new ModuleInstaller(_registry, runtime.Issues, _processStartUtc);
         _composites = new CompositeService(runtime, _registry, runtime.Issues);
+
+        // 教程读取每次现查（不缓存文本：切语言后要立刻换语言）；图片目录取定义自带的包目录。
+        _tutorials = new ModuleTutorialSource(ResolveDefinition);
+
         _restartSnapshotPath = Path.GetFullPath(restartSnapshotPath ?? StoragePaths.RestartFile);
     }
 
@@ -1107,6 +1114,13 @@ public sealed class RuntimeServices : IRuntimeQuery, IRuntimeCommand
     /// <inheritdoc />
     public bool TryGetThemeWallpaper(string themeId, out byte[]? png) =>
         _settings.Themes.TryReadWallpaper(themeId, out png);
+
+    /// <inheritdoc />
+    public ModuleTutorialView? GetModuleTutorial(string moduleIdLiteral) => _tutorials.Get(moduleIdLiteral);
+
+    /// <inheritdoc />
+    public bool TryGetModuleTutorialImage(string moduleIdLiteral, int pageIndex, out byte[]? image) =>
+        _tutorials.TryGetImage(moduleIdLiteral, pageIndex, out image);
 
     /// <inheritdoc />
     public CommandResult SaveTheme(ThemeSaveRequest request) => _settings.Themes.Save(request);
@@ -2615,7 +2629,8 @@ public sealed class RuntimeServices : IRuntimeQuery, IRuntimeCommand
                     d.Tags,
                     package?.IsExternal ?? false,
                     preview,
-                    DescribeTypeKeys(d));
+                    DescribeTypeKeys(d),
+                    d.TutorialPages.Count > 0);
             }).ToList();
 
             _catalogCache = catalog;
@@ -2713,6 +2728,15 @@ public sealed class RuntimeServices : IRuntimeQuery, IRuntimeCommand
         keys.Sort(StringComparer.Ordinal);
         return keys;
     }
+    /// <summary>模块标识字面量 → 已加载的定义（未知 / 非法 ⇒ <see langword="null"/>，不抛）。</summary>
+    /// <param name="moduleIdLiteral">模块标识字面量。</param>
+    private ModuleDefinition? ResolveDefinition(string moduleIdLiteral) =>
+        !string.IsNullOrWhiteSpace(moduleIdLiteral)
+        && ModuleId.TryParse(moduleIdLiteral, out var id)
+        && _registry.TryResolve(id, out var definition)
+            ? definition
+            : null;
+
     /// <summary>
     /// 模块包的来源信息（**NeedsRestart 在扫描时算一次并缓存**）：
     /// 该判定要访问文件系统，若每次查询都现算，界面每帧刷新就会变成每秒数百次目录枚举。

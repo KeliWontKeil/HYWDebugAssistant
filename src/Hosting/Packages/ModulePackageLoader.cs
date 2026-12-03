@@ -153,6 +153,9 @@ public static class ModulePackageLoader
                 first.Detail));
         }
 
+        // 思索教程是**可选内容**：读不到 / 读坏了都不拒绝包，只把原因带出去让安装器报一条 Warning。
+        var tutorial = ModuleTutorialReader.Read(packageDirectory, assembly);
+
         var package = new ModulePackage(
             manifest,
             declaredId,
@@ -161,7 +164,9 @@ public static class ModulePackageLoader
             entryType,
             attribute,
             portSpecs.Specs,
-            valueSpecs.Specs);
+            valueSpecs.Specs,
+            tutorial.Tutorial,
+            tutorial.Warning);
 
         return PackageLoadResult.Success(package);
     }

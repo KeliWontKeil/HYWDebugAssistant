@@ -793,6 +793,10 @@ public sealed record IssueSummaryView(
 /// 使"这是什么东西"一眼可辨。取色经 <c>PacketTypePalette</c>（与端口标记、角色方块**同源**）。
 /// 空/未知为 <see langword="null"/>（无端口模块、或改用 C# <c>DeclarePort</c> 的旧模块）。
 /// </param>
+/// <param name="HasTutorial">
+/// 该模块是否自带思索教程。清单行据此决定要不要在悬停提示里给出「按住 W 开始思索」的入口 ——
+/// 没有教程的行**根本不该出现这个提示**（提示了却按不出来比不提示更糟）。
+/// </param>
 public sealed record ModuleCatalogEntryView(
     string ModuleId,
     string DisplayName,
@@ -803,7 +807,8 @@ public sealed record ModuleCatalogEntryView(
     IReadOnlyList<string>? Tags = null,
     bool IsExternal = false,
     string? PreviewImagePath = null,
-    IReadOnlyList<string>? TypeKeys = null);
+    IReadOnlyList<string>? TypeKeys = null,
+    bool HasTutorial = false);
 
 /// <summary>
 /// **一个模块包现在的用处**：删包之前先看它会不会伤到现场（只读查询）。

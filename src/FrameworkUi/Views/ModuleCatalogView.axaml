@@ -75,6 +75,7 @@
             <Grid RowDefinitions="Auto,*,Auto">
                 <TextBlock Grid.Row="0" Classes="paneTitle" Margin="2,0,0,2" Text="{loc:Tr catalog.title}" />
                 <local:ModuleCatalogListBox Grid.Row="1"
+                                            Name="CatalogList"
                                             Background="Transparent"
                                             BorderThickness="0"
                                             ItemsSource="{Binding Catalog}"
@@ -95,8 +96,16 @@
                     </local:ModuleCatalogListBox.Styles>
                     <local:ModuleCatalogListBox.ItemTemplate>
                         <DataTemplate DataType="vm:ModuleCatalogListItem">
-                            <Grid Background="Transparent"
-                                  ToolTip.Tip="{Binding TooltipText}">
+                            <!--
+                              悬停提示的**承载方式**：模块行不用 `ToolTip.Tip`（它只在指针停留时显示一次，
+                              也没有可更新的面），改由页面内的单个浮层承载（见下方 `HintLayer`）——
+                              文字仍是同一段，位置仍贴该行。分类标题行没有手势，继续用原生提示。
+
+                              行模板**不承载任何行为**：哪一行被指向由列表级的指针移动推导
+                              （`PointerMoved` 是冒泡事件，列表订阅有效），模板只负责画。
+                              把"谁被悬停"写进模板会与容器回收耦合，多一份要维护的状态。
+                            -->
+                            <Grid Background="Transparent">
                                 <!-- 分类标题：独立列表项，不进入模块行的选中区域。 -->
                                 <TextBlock Margin="2,6,0,2"
                                            FontSize="10"
@@ -179,5 +188,25 @@
                        ToolTip.Tip="{Binding StatusDetail}"
                        Text="{Binding StatusMessage}" />
         </StackPanel>
+
+        <!--
+          **模块行的悬停卡**（页面级唯一一个）：文字 = 该行的悬停提示原文，末尾按该行是否自带思索教程
+          追加「按住 W 开始思索」，按住时下方出现一排刻度。
+
+          为什么**一个**浮层而不是每行一个：列表容器会被回收复用，每行一个浮层就会在滚动时
+          各留下半开的那一份，且"哪一个该关"没有单一事实。这里由代码后置按悬停行的位置摆放它，
+          行被换掉时也只需关一处。
+          为什么是页面内的 `Canvas` 而不是 `Popup`：平台浮层是否出像素取决于宿主是否提供 overlay 层，
+          而本视图同时出现在主窗口的一栏和独立弹窗里 —— 用一个落位与裁剪都由页面自己决定的层，
+          两个宿主里看到的是同一件事，截图与真机也不会分叉。
+          不进命中测试（见 `PonderHintCard`）：指针永远不需要移进卡里；层本身也不命中，
+          否则它会挡住它盖住的那一行（卡片就贴在行下方）。
+        -->
+        <Canvas Name="HintLayer"
+                Grid.RowSpan="5"
+                Panel.ZIndex="10"
+                IsHitTestVisible="False">
+            <uc:PonderHintCard Name="HintCard" IsVisible="False" />
+        </Canvas>
     </Grid>
 </UserControl>

@@ -139,6 +139,16 @@ public sealed class ModuleInstaller
             return Fail(objectPath, registerError!);
         }
 
+        // 教程清单读到了但用不了：**包照常可用**，只是这个模块暂时没有思索教程。
+        // 只在首次注册时报一次（同包重复安装走上面的早退，不会每次都刷一条）。
+        if (loadResult.Package?.TutorialWarning is { Length: > 0 } tutorialWarning)
+        {
+            _issues.Report(objectPath, new IssueReport(
+                IssueCategory.ModuleError,
+                IssueSeverity.Warning,
+                tutorialWarning));
+        }
+
         return new ModuleInstallResult(ModuleInstallOutcome.Installed, candidate, HostingText.Get("hosting.install.installed", candidate.Id));
     }
 

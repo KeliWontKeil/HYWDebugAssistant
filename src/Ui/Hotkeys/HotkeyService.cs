@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using HYWDebugAssistant.Sdk.Text;
+using HYWDebugAssistant.Ui.Input;
 
 namespace HYWDebugAssistant.Ui.Hotkeys;
 
@@ -126,6 +127,16 @@ public sealed class HotkeyService
     public IReadOnlyDictionary<string, string> EffectiveBindings =>
         _bindings.ToDictionary(pair => pair.Value, pair => pair.Key.ToString(), StringComparer.Ordinal);
 
+    /// <summary>
+    /// 这个键（**不带修饰键**）是否已被某个动作占用。
+    /// </summary>
+    /// <param name="key">主键。</param>
+    /// <remarks>
+    /// 给"按住某键"的手势层用：用户若把同一个键绑成了动作，手势就不该再抢它 ——
+    /// 否则按住期间会同时触发动作与手势，用户只会看到"这个键坏了"。
+    /// </remarks>
+    public bool Claims(Key key) => _bindings.ContainsKey(new HotkeyBinding(key));
+
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Handled)
@@ -136,7 +147,7 @@ public sealed class HotkeyService
         // 【用户第三十四轮反馈："在输入网络标签名的时候，会触发快捷键"】**正在打字 ⇒ 不是快捷键**：
         // 端口标记的编辑框、模块视图里的文本框、设置页的快捷键输入框…只要焦点在**文本输入类控件**上，
         // 这一层就完全不介入（否则输入 `l` 会顺手把叠加层切掉、输入空格会触发别的动作）。
-        if (IsTextEntry(e.Source))
+        if (TextEntryFocus.Is(e.Source))
         {
             return;
         }
@@ -149,20 +160,5 @@ public sealed class HotkeyService
 
         e.Handled = true;
         _actions.Execute(actionId);
-    }
-
-    /// <summary>事件是否来自**文本输入类控件**（文本框 / 数值框 / 下拉可输入框及其内部元素）。</summary>
-    /// <param name="source">事件源（通常是获得焦点的控件）。</param>
-    /// <returns>是文本输入 ⇒ 快捷键层让路。</returns>
-    private static bool IsTextEntry(object? source)
-    {
-        if (source is TextBox or NumericUpDown or AutoCompleteBox)
-        {
-            return true;
-        }
-
-        // 事件源可能是输入控件模板内部的元素（如 TextPresenter / ScrollViewer）⇒ 向上找一层
-        return source is Visual visual
-            && visual.GetVisualAncestors().Any(a => a is TextBox or NumericUpDown or AutoCompleteBox);
     }
 }

@@ -1333,6 +1333,135 @@ foreach ($moduleManifest in (Get-ChildItem -LiteralPath (Join-Path $root 'src\Mo
                 }
             }
         }
+
+        # **思索教程清单**（`tutorial.json`）：结构必须是加载器能吃的形状。
+        # 判据与 `ModuleTutorialReader` 一致 —— 版本可识别、页非空、每页的标题/正文键非空、
+        # 图片名相对且文件存在。这四条任一不成立时运行期会**静默降级成"没有教程"**，
+        # 用户看到的是"这个模块怎么按不出来"，排查成本远高于在这里判红。
+        foreach ($tutorialManifest in (Get-ChildItem -LiteralPath $directory -Recurse -File -Filter tutorial.json -ErrorAction SilentlyContinue)) {
+            $tutorialRel = Get-RelPath $tutorialManifest.FullName
+
+            try {
+                $tutorialDocument = Get-Content -LiteralPath $tutorialManifest.FullName -Raw -Encoding utf8 | ConvertFrom-Json
+            }
+            catch {
+                Add-Problem $tutorialRel "思索教程清单无法解析：$($_.Exception.Message)"
+                continue
+            }
+
+            if ([int]$tutorialDocument.version -ne 1) {
+                Add-Problem $tutorialRel ("version 必须为 1（当前 '{0}'）" -f $tutorialDocument.version)
+                continue
+            }
+
+            $tutorialPages = @($tutorialDocument.pages)
+            if ($tutorialPages.Count -eq 0) {
+                Add-Problem $tutorialRel 'pages 为空（没有可看的页 = 这个模块不该登记教程目录）'
+                continue
+            }
+
+            $pageNumber = 0
+            foreach ($tutorialPage in $tutorialPages) {
+                $pageNumber++
+
+                if ($null -eq $tutorialPage) {
+                    Add-Problem $tutorialRel ("第 {0} 页不是对象" -f $pageNumber)
+                    continue
+                }
+
+                foreach ($field in @('title', 'body')) {
+                    $value = [string]$tutorialPage.$field
+                    if ([string]::IsNullOrWhiteSpace($value)) {
+                        Add-Problem $tutorialRel ("第 {0} 页缺少 {1}（标题与正文都必须是文本键）" -f $pageNumber, $field)
+                    }
+                }
+
+                $image = [string]$tutorialPage.image
+                if ([string]::IsNullOrWhiteSpace($image)) { continue }
+
+                $invalidImagePath = [System.IO.Path]::IsPathRooted($image) -or
+                    $image -match '(^|[\\/])\.\.([\\/]|$)' -or
+                    $image.Contains(':')
+
+                if ($invalidImagePath) {
+                    Add-Problem $tutorialRel ("第 {0} 页的图片路径必须是教程目录下的相对路径（当前 '{1}'）" -f $pageNumber, $image)
+                    continue
+                }
+
+                $imageResolved = Join-Path $tutorialManifest.Directory.FullName ($image -replace '/', '\')
+                if (-not (Test-Path -LiteralPath $imageResolved -PathType Leaf)) {
+                    Add-Problem $tutorialRel ("第 {0} 页的图片不存在：'{1}'" -f $pageNumber, $image)
+                }
+            }
+
+            # **教程文案表**（与 `tutorial.json` 同目录的 `<culture>.json`）：
+            # 教程的文字住在**自己这一棵树**里，不读模块的界面文本表（两边混住会把"读说明"绑到模块运行上）。
+            # 这里校验两件运行期一定会踩到的事：清单引用的键必须存在；表里的键必须被清单引用。
+            $tutorialTextKeys = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+
+            foreach ($tutorialTable in (Get-ChildItem -LiteralPath $tutorialManifest.Directory.FullName -File -Filter *.json -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -ne 'tutorial.json' })) {
+                $tableRel = Get-RelPath $tutorialTable.FullName
+
+                try {
+                    $tableDocument = Get-Content -LiteralPath $tutorialTable.FullName -Raw -Encoding utf8 | ConvertFrom-Json
+                }
+                catch {
+                    Add-Problem $tableRel "教程文案表无法解析：$($_.Exception.Message)"
+                    continue
+                }
+
+                if ($null -eq $tableDocument.entries) {
+                    Add-Problem $tableRel '教程文案表缺少 entries'
+                    continue
+                }
+
+                $firstSegment = $tutorialTable.Name.Split('.')[0]
+                $declaredLanguage = [string]$tableDocument.language
+                if (-not [string]::Equals($declaredLanguage, $firstSegment, [StringComparison]::OrdinalIgnoreCase)) {
+                    Add-Problem $tableRel ("language '{0}' 与文件名首段 '{1}' 不一致" -f $declaredLanguage, $firstSegment)
+                }
+
+                foreach ($property in $tableDocument.entries.PSObject.Properties) {
+                    $key = [string]$property.Name
+                    if ([string]::IsNullOrWhiteSpace([string]$property.Value)) {
+                        Add-Problem $tableRel ("键 '{0}' 的值是空字符串" -f $key)
+                    }
+
+                    $null = $tutorialTextKeys.Add($key)
+                }
+            }
+
+            foreach ($tutorialPage in @($tutorialDocument.pages)) {
+                if ($null -eq $tutorialPage) { continue }
+
+                foreach ($field in @('title', 'body')) {
+                    $key = [string]$tutorialPage.$field
+                    if ([string]::IsNullOrWhiteSpace($key)) { continue }
+
+                    if (-not $tutorialTextKeys.Contains($key)) {
+                        Add-Problem $tutorialRel `
+                            ("{0} 键 '{1}' 不在同目录的教程文案表里（运行期会显示 ⟦{1}⟧）" -f $field, $key)
+                    }
+                }
+            }
+
+            # 反向：教程文案表里没人引用的键 = 死键（改文案的人会以为它还有用）。
+            foreach ($key in ($tutorialTextKeys | Sort-Object)) {
+                $referenced = $false
+                foreach ($tutorialPage in @($tutorialDocument.pages)) {
+                    if ($null -eq $tutorialPage) { continue }
+                    if ([string]$tutorialPage.title -eq $key -or [string]$tutorialPage.body -eq $key) {
+                        $referenced = $true
+                        break
+                    }
+                }
+
+                if (-not $referenced) {
+                    Add-Problem $tutorialRel ("死键：教程文案表里的 '{0}' 没有被 tutorial.json 任何一页引用" -f $key)
+                }
+            }
+        }
     }
 
     # 磁盘上有 `resources/` 却没在清单里声明 ⇒ 包里带了一份"没人知道"的数据。
@@ -1509,6 +1638,11 @@ foreach ($moduleManifest in (Get-ChildItem -LiteralPath (Join-Path $root 'src\Mo
 
 $referencedKeys = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $allTableKeys = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+
+# **教程文案不在这里登记**：它住在 `resources/tutorial/` 下自己那棵树里，既不进 `$tables`
+# （那些只从框架 i18n 根构建），也不参与模块 i18n 的死键判定 —— 它的引用关系由 ③d 就地校验。
+# 曾经这里把教程清单里的键当成模块 i18n 表的引用点，那正是"两棵树混住"的一半。
+
 foreach ($table in $tables) {
     foreach ($key in $table.Entries.Keys) { $null = $allTableKeys.Add($key) }
 }

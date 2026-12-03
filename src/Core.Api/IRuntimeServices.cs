@@ -156,6 +156,30 @@ public interface IRuntimeQuery
     /// <param name="png">PNG 字节（失败为 null）。</param>
     bool TryGetThemeWallpaper(string themeId, out byte[]? png);
 
+    /// <summary>
+    /// **一个模块的思索教程**（模块自带的多页图文；没有教程 ⇒ <see langword="null"/>）。
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item><b>文本按当前界面语言解析</b>：调用时解析，不做跨语言的缓存复用；</item>
+    ///   <item><b>不含字节</b>：图片按需经 <see cref="TryGetModuleTutorialImage"/> 取；</item>
+    ///   <item><b>未知标识 / 没有教程 / 内容损坏**都不抛**</b>：返回 <see langword="null"/>
+    ///     （教程是可选内容，界面据此隐藏入口）。</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="moduleIdLiteral">模块标识字面量（`作者/模块名`）。</param>
+    ModuleTutorialView? GetModuleTutorial(string moduleIdLiteral);
+
+    /// <summary>取思索教程某一页的图片字节。</summary>
+    /// <remarks>
+    /// 只认**已加载模块自带**的图片：页序号越界 / 该页没有图 / 文件读不出 / 超过大小上限 ⇒
+    /// <see langword="false"/>（不抛）。缺图不是错误（该页退化为纯文字）。
+    /// </remarks>
+    /// <param name="moduleIdLiteral">模块标识字面量。</param>
+    /// <param name="pageIndex">页序号（0 起）。</param>
+    /// <param name="image">图片字节（失败为 <see langword="null"/>）。</param>
+    bool TryGetModuleTutorialImage(string moduleIdLiteral, int pageIndex, out byte[]? image);
+
     /// <summary>某模块实例的壁纸（无 ⇒ null）。</summary>
     /// <param name="instanceId">实例 ID。</param>
     ModuleWallpaperView? GetModuleWallpaper(string instanceId);
